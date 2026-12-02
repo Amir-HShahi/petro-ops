@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "question_answering output, version 2",
+  "type": "object",
+  "required": ["answer", "is_knowledge_sufficient", "missing_information", "citations"],
+  "additionalProperties": false,
+  "properties": {
+    "answer": { "type": "string" },
+    "is_knowledge_sufficient": { "type": "boolean" },
+    "missing_information": { "type": "string" },
+    "citations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["knowledge_item_id", "version", "page_or_section", "quote"],
+        "additionalProperties": false,
+        "properties": {
+          "knowledge_item_id": { "type": "string" },
+          "version": { "type": "string" },
+          "page_or_section": { "type": "string" },
+          "quote": { "type": "string" }
+        }
+      }
+    }
+  }
+}
