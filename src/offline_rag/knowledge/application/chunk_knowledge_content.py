@@ -6,6 +6,7 @@ content is extracted (ADR 0005, ADR 0009, ADR 0010).
 
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime
 
 import structlog
 
@@ -19,9 +20,11 @@ from offline_rag.knowledge.application.ports import (
     DuplicateFlagRepository,
     EventPublisher,
     ExtractedContentRepository,
+    IngestionLane,
     KnowledgeChunkRepository,
     KnowledgeIngestionRepository,
     KnowledgeItemRepository,
+    OutboxMessage,
     Tokenizer,
     VersionFingerprintRepository,
 )
@@ -75,6 +78,9 @@ class _ChunkingResult:
 
 class ChunkKnowledgeContentHandler:
     """Chunks the stored content of a version, checks it for duplicates and completes the run.
+
+    The completed run is stored with an outbox message on the indexing lane, so
+    RAG Core indexes the new chunks (ADR 0014).
 
     Every result replaces what an earlier run stored for the same version, so a
     message seen again is safe. A duplicate is only flagged; both items are kept.
@@ -168,7 +174,7 @@ class ChunkKnowledgeContentHandler:
             chunk_count=len(result.chunks),
             now=self._clock.now(),
         )
-        self._ingestion_repository.save(ingestion)
+        self._ingestion_repository.save(ingestion, indexing_message(ingestion, self._clock.now()))
         self._event_publisher.publish(
             duplicate_detected_events(result.new_flags, occurred_at=self._clock.now())
         )
@@ -260,6 +266,20 @@ class ChunkKnowledgeContentHandler:
 
     def _shingles(self, text: str) -> Shingles:
         return word_shingles(text, words_per_shingle=self._words_per_shingle)
+
+
+def indexing_message(ingestion: KnowledgeIngestion, now: datetime) -> OutboxMessage:
+    """Return the message that hands a chunked version to the indexing worker (ADR 0014).
+
+    An ingestion completes only once, so its id makes the message id unique
+    without an id generator.
+    """
+    return OutboxMessage(
+        outbox_id=f"{ingestion.ingestion_id}.{IngestionLane.INDEXING.value}",
+        ingestion_id=ingestion.ingestion_id,
+        lane=IngestionLane.INDEXING,
+        created_at=now,
+    )
 
 
 def _by_item_and_version(

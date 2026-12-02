@@ -149,6 +149,15 @@ class InMemoryVectorIndex(_CanFail):
             if (chunk.knowledge_item_id, chunk.version_tag) == (knowledge_item_id, version_tag)
         )
 
+    def indexed_chunk_total(self) -> int:
+        self._check()
+        return sum(
+            1
+            for chunk, _ in self.rows.values()
+            if self.active_versions.get(chunk.knowledge_item_id, chunk.version_tag)
+            == chunk.version_tag
+        )
+
     def _visible(
         self, scope: RetrievalScope, filters: MetadataFilter
     ) -> list[tuple[ChunkToIndex, Embedding]]:
@@ -183,6 +192,18 @@ class InMemoryVectorIndex(_CanFail):
             )
             for score, chunk in ordered
         ]
+
+
+class FakeDuplicateReporter(_CanFail):
+    """Remembers which versions it was asked to report on."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reported: list[tuple[str, str]] = []
+
+    def report(self, knowledge_item_id: str, version_tag: str) -> None:
+        self._check()
+        self.reported.append((knowledge_item_id, version_tag))
 
 
 class FakeChunkSource(_CanFail):

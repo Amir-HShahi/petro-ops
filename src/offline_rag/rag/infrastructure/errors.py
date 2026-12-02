@@ -82,3 +82,29 @@ class RerankerUnavailableError(InfrastructureError):
             "RERANKER_MODEL_DIR, or set RERANKER_IS_ENABLED to false.",
             details={"model": model},
         )
+
+
+class KnowledgeUnavailableError(InfrastructureError):
+    """The chunks and items of Knowledge Management cannot be read."""
+
+    code = "RAG_KNOWLEDGE_UNAVAILABLE"
+
+    def __init__(self) -> None:
+        """Create the error."""
+        super().__init__(
+            "The knowledge could not be read for indexing. Check that Postgres is running "
+            "and DATABASE_URL points to it.",
+        )
+
+
+class NodeRegistryUnavailableError(InfrastructureError):
+    """The registered Nodes of Organizational Hierarchy cannot be read."""
+
+    code = "RAG_NODE_REGISTRY_UNAVAILABLE"
+
+    def __init__(self) -> None:
+        """Create the error."""
+        super().__init__(
+            "The registered Nodes could not be read. Check that Postgres is running "
+            "and DATABASE_URL points to it.",
+        )

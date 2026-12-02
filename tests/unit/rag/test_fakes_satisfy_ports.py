@@ -5,6 +5,7 @@ from tests.fakes.rag import (
     FakeAnswerGenerator,
     FakeChunkSource,
     FakeClock,
+    FakeDuplicateReporter,
     FakeEmbedder,
     FakeNodeHierarchy,
     FakeReranker,
@@ -16,6 +17,7 @@ from offline_rag.rag.application.ports import (
     AnswerGenerator,
     ChunkSource,
     Clock,
+    DuplicateReporter,
     Embedder,
     EventPublisher,
     NodeHierarchy,
@@ -42,9 +44,10 @@ def test_each_fake_is_accepted_where_its_port_is_expected() -> None:
     generator: AnswerGenerator = FakeAnswerGenerator(GroundedAnswer.insufficient())
     publisher: EventPublisher = InMemoryEventPublisher()
     clock: Clock = FakeClock(datetime(2026, 1, 1, tzinfo=UTC))
+    reporter: DuplicateReporter = FakeDuplicateReporter()
 
     assert clock.now().year == 2026
-    assert [embedder, index, source, hierarchy, reranker, generator, publisher]
+    assert [embedder, index, source, hierarchy, reranker, generator, publisher, reporter]
 
 
 def test_a_failing_fake_raises_the_error_it_was_given() -> None:
@@ -82,3 +85,33 @@ def test_the_index_hides_old_versions_and_out_of_scope_owners() -> None:
     )
 
     assert [found_chunk.chunk_id for found_chunk in found] == ["c2"]
+
+
+def _chunk(chunk_id: str, version: str) -> ChunkToIndex:
+    return ChunkToIndex(
+        chunk_id=chunk_id,
+        knowledge_item_id="item",
+        version_tag=version,
+        order=0,
+        text="pump seal leak",
+        token_count=3,
+        owner_node_id=NodeIdentifier("a"),
+        confidentiality=ConfidentialityLevel.PUBLIC,
+    )
+
+
+def test_the_index_total_counts_only_active_versions_when_an_old_version_is_stored() -> None:
+    chunks = [_chunk("c1", "v1"), _chunk("c2", "v2"), _chunk("c3", "v2")]
+    index = InMemoryVectorIndex(active_versions={"item": "v2"})
+    index.upsert(chunks, FakeEmbedder().embed_documents(chunks))
+
+    assert index.indexed_chunk_total() == 2
+    assert index.indexed_chunk_count("item", "v1") == 1
+
+
+def test_the_duplicate_reporter_fake_remembers_each_version_when_asked_to_report() -> None:
+    reporter = FakeDuplicateReporter()
+
+    reporter.report("item", "v2")
+
+    assert reporter.reported == [("item", "v2")]

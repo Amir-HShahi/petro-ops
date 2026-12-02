@@ -88,6 +88,7 @@ def test_every_ingestion_queue_is_listed_in_order_when_read(
         "ingestion",
         "ingestion.vision",
         "ingestion.chunking",
+        "ingestion.indexing",
         "ingestion.retry",
         "ingestion.dlq",
     ]

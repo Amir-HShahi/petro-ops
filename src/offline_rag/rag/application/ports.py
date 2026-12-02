@@ -86,6 +86,22 @@ class VectorIndex(Protocol):
         """Return how many chunks of this version are stored, active or not."""
         ...
 
+    def indexed_chunk_total(self) -> int:
+        """Return how many chunks of every item's active version are stored."""
+        ...
+
+
+class DuplicateReporter(Protocol):
+    """Tells Knowledge Management which other items an indexed version repeats (F10, ADR 0010)."""
+
+    def report(self, knowledge_item_id: str, version_tag: str) -> None:
+        """Compare the version's stored embeddings with the active chunks of other items.
+
+        Raises:
+            VectorIndexUnavailableError: The index could not be read.
+        """
+        ...
+
 
 class ChunkSource(Protocol):
     """Reads the chunks of a KnowledgeItem version from Knowledge Management."""

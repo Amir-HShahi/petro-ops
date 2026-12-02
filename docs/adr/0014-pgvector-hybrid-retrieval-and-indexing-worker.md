@@ -29,10 +29,18 @@ The existing Postgres runs from the local `postgres:17.11-alpine` image, so its 
 - **Embedding text format** for `embeddinggemma:300m`:
   - documents: `title: {heading path or "none"} | text: {chunk text}`
   - queries: `task: search result | query: {question}`
-- **Active-version filter:** TODO(wave 3): T3.2 picks between a join through Knowledge Management's read model and an `is_active` flag kept up to date by the indexing handler, and records the choice and the reason here.
+- **Active-version filter (Proposed):** both searches join `rag_chunk_index` to Knowledge Management's `knowledge_item` on `item_id` and `active_version_tag`, read-only, in the same SQL as the other filters. We chose this over an `is_active` flag kept by the indexing handler because:
+  - publishing a version changes `active_version_tag` in one place, and the old chunks drop out of retrieval at once, with no second message to RAG that could be lost or arrive late;
+  - it needs no extra column, no backfill and no event handler in RAG.
+  The cost is that RAG's SQL reads one table of another context. Only the adapters `PgVectorIndex` and `PgVectorDuplicateReporter` know this, and a chunk whose item Knowledge Management does not know is never returned. `VectorIndex.indexed_chunk_total()` counts the same way, so the Ask tab's status line shows only searchable chunks.
+- **Keyword query (Proposed):** the words of the question are joined with OR (`plainto_tsquery('english', …)` with `&` replaced by `|`) and ranked with `ts_rank`. `websearch_to_tsquery` joins them with AND, so a natural question matched almost no chunk; ranking already puts the fuller matches first.
+- **Vector score:** the vector search orders by cosine distance (`<=>`) and returns `1 - distance` as the score. Vectors are sent as `'[…]'::vector` text, so no client library for pgvector is needed.
+- **Embedding near-duplicates (F10, Proposed):** after indexing, `PgVectorDuplicateReporter` finds, for each chunk of the version, the best cosine similarity to the active chunks of every other item of the same Node, keeping pairs from `EMBEDDING_OVERLAP_FROM_SIMILARITY`. It hands them to Knowledge Management's `CheckEmbeddingDuplicatesHandler`, which runs the existing `DuplicateDetector` with `EMBEDDING_DUPLICATE_FROM_SIMILARITY` as the overlap threshold, `EMBEDDING_OVERLAP_FROM_SIMILARITY` as the ambiguous threshold, and `OVERLAP_MIN_CHUNK_SHARE` as the share of chunks. It only raises `overlap` flags (ambiguous or not); exact, near and metadata-variant flags stay with the hash checks. Migration 0012 adds `knowledge_duplicate_flag.source` (`lexical` or `embedding`, default `lexical`) to the key, so each check replaces only its own flags and both may flag the same pair.
 
 ## Alternatives
 - **The Debian-based `pgvector/pgvector` image.** It ships pgvector ready to use, but its collations differ from those of the existing musl-based volume.
+- **An `is_active` flag in `rag_chunk_index`, kept by the indexing handler.** It keeps RAG's SQL inside its own table, but a publish would need a second message to RAG, and until it is handled retrieval would show the old version.
+- **`websearch_to_tsquery` for keyword search.** It joins every word with AND, which suits search boxes but drops most chunks for a full question.
 - TODO: the plan records no other vector stores, keyword search methods, fusion methods or indexing triggers. Add them here if they were considered.
 
 ## Consequences
