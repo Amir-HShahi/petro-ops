@@ -107,6 +107,7 @@
         <button type="button" role="tab" data-view-tab="knowledge" aria-selected="false">Versions &amp; duplicates</button>
         <button type="button" role="tab" data-view-tab="hierarchy" aria-selected="false">Hierarchy</button>
         <button type="button" role="tab" data-view-tab="issues" aria-selected="false">Issues</button>
+        <button type="button" role="tab" data-view-tab="ask" aria-selected="false">Ask</button>
       </nav>
       <div class="site-actions">
         <div class="live" id="live" data-state="connecting">
@@ -500,6 +501,46 @@
     </div>
   </main>
 
+  <main class="page" data-view="ask" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Ask</h1>
+        <p class="hint" id="ask-index-status">Index status unavailable.</p>
+      </div>
+      <div class="head-actions">
+        <label class="inline-label">Node <select id="ask-node"></select></label>
+      </div>
+    </div>
+
+    <section class="box" aria-labelledby="ask-form-title">
+      <div class="box-head"><h2 id="ask-form-title">Question</h2><span class="hint">Answers use only the knowledge this Node may see, and cite it.</span></div>
+      <form class="ask-form" id="ask-form">
+        <label>Question <textarea id="ask-question" rows="3" required placeholder="How is pump P-101 maintained?"></textarea></label>
+        <div class="ask-filters">
+          <label>Document type <input type="text" id="ask-document-type" placeholder="PDF"></label>
+          <label>From date <input type="date" id="ask-from-date"></label>
+          <label>To date <input type="date" id="ask-to-date"></label>
+          <label>Metadata <input type="text" id="ask-metadata" placeholder="equipment=P-101, domain=asset integrity"></label>
+        </div>
+        <div class="ask-actions">
+          <button type="submit" class="btn btn-primary" id="ask-button">Ask</button>
+          <p class="message error" id="ask-error" role="alert"></p>
+        </div>
+      </form>
+    </section>
+
+    <section class="box ask-result" id="ask-result" aria-labelledby="ask-result-title" aria-live="polite" hidden>
+      <div class="box-head"><h2 id="ask-result-title">Answer</h2><span class="pill" id="ask-result-pill"></span></div>
+      <div class="ask-body">
+        <p class="ask-answer" id="ask-answer"></p>
+        <p class="ask-missing" id="ask-missing" hidden></p>
+        <h3 class="ask-citations-title" id="ask-citations-title">Sources</h3>
+        <ol class="ask-citations" id="ask-citations"></ol>
+        <p class="hint" id="ask-chunk-count"></p>
+      </div>
+    </section>
+  </main>
+
   <dialog id="blocks-dialog" aria-labelledby="blocks-title">
     <div class="dialog-head">
       <span class="status-icon tone-success" id="blocks-icon"></span>
@@ -657,5 +698,6 @@
   <script src="/pipeline/assets/versions.js"></script>
   <script src="/pipeline/assets/hierarchy.js"></script>
   <script src="/pipeline/assets/issues.js"></script>
+  <script src="/pipeline/assets/ask.js"></script>
 </body>
 </html>
