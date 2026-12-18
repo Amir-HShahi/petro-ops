@@ -18,7 +18,10 @@ jobs:
     # Ports match the defaults in .env.example, so the tests need no extra settings.
     services:
       postgres:
-        image: postgres:17.11-alpine
+        # Local runs build pgvector onto postgres:17.11-alpine to keep the existing
+        # data volume's collations. CI starts from an empty database, so the
+        # prebuilt pgvector image is safe here.
+        image: pgvector/pgvector:0.8.1-pg17
         env:
           POSTGRES_USER: petro_ops
           POSTGRES_PASSWORD: petro_ops

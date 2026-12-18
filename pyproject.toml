@@ -90,7 +90,12 @@ root_package = "offline_rag"
 [[tool.importlinter.contracts]]
 name = "Hexagonal layers in each bounded context"
 type = "layers"
-containers = ["offline_rag.issue", "offline_rag.knowledge", "offline_rag.organization"]
+containers = [
+    "offline_rag.issue",
+    "offline_rag.knowledge",
+    "offline_rag.organization",
+    "offline_rag.rag",
+]
 layers = ["interface", "infrastructure", "application", "domain"]
 
 [[tool.importlinter.contracts]]
@@ -129,6 +134,35 @@ name = "Issue domain and use cases do not depend on Knowledge Management"
 type = "forbidden"
 source_modules = ["offline_rag.issue.domain", "offline_rag.issue.application"]
 forbidden_modules = ["offline_rag.knowledge"]
+
+[[tool.importlinter.contracts]]
+name = "RAG reads Nodes only through the queries of Organizational Hierarchy"
+type = "forbidden"
+source_modules = ["offline_rag.rag"]
+forbidden_modules = [
+    "offline_rag.organization.domain",
+    "offline_rag.organization.infrastructure",
+    "offline_rag.organization.interface",
+]
+# The queries import the Node aggregate themselves; only direct imports are refused.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "RAG reads knowledge only through the queries and use cases of Knowledge Management"
+type = "forbidden"
+source_modules = ["offline_rag.rag"]
+forbidden_modules = [
+    "offline_rag.knowledge.infrastructure",
+    "offline_rag.knowledge.interface",
+]
+# The queries and use cases reach their own adapters; only direct imports are refused.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "RAG domain and use cases depend on neither Knowledge Management nor Organizational Hierarchy"
+type = "forbidden"
+source_modules = ["offline_rag.rag.domain", "offline_rag.rag.application"]
+forbidden_modules = ["offline_rag.knowledge", "offline_rag.organization"]
 
 [tool.commitizen]
 name = "cz_conventional_commits"

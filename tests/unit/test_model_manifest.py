@@ -64,3 +64,10 @@ def test_thinking_is_off_when_gemma_is_chosen():
     assert gemma_models
     for model in gemma_models:
         assert model["default_params"]["is_thinking_enabled"] is False, model["role"]
+
+
+def test_only_the_reranker_runs_outside_ollama_when_loaded():
+    runtime_by_role = {model["role"]: model["runtime"] for model in _models()}
+
+    assert runtime_by_role.pop("reranker") == "transformers"
+    assert set(runtime_by_role.values()) == {"ollama"}

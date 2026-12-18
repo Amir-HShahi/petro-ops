@@ -161,3 +161,39 @@ class FailKnowledgeIngestion:
     ingestion_id: str
     failure_code: str
     failure_detail: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class EmbeddingSimilarity:
+    """How closely each chunk of a version matches the chunks of one other version.
+
+    Attributes:
+        existing_item_id: The other KnowledgeItem.
+        existing_version_tag: Its active version, which was compared with.
+        existing_owner_node_id: The Node that owns it.
+        chunk_similarities: For each chunk of the checked version, in order, the
+            highest cosine similarity, from 0 to 1, to any chunk of the other version.
+            0 when no chunk of it came close.
+    """
+
+    existing_item_id: str
+    existing_version_tag: VersionTag
+    existing_owner_node_id: NodeIdentifier
+    chunk_similarities: tuple[float, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class CheckEmbeddingDuplicates:
+    """Flag the items a version repeats, judged by its chunk embeddings (F10, ADR 0010).
+
+    Attributes:
+        item_id: The KnowledgeItem whose version was indexed.
+        version_tag: That version.
+        owner_node_id: The Node that owns the item.
+        similarities: One entry per other version that came close.
+    """
+
+    item_id: str
+    version_tag: VersionTag
+    owner_node_id: NodeIdentifier
+    similarities: tuple[EmbeddingSimilarity, ...] = ()

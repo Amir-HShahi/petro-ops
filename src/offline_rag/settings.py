@@ -79,6 +79,29 @@ class Settings(BaseSettings):
             Issue is flagged as a likely duplicate of an Issue of its Node (ADR 0012).
         similar_issue_overlap_from: Lower word similarity, from 0 to 1, from which a new
             Issue is flagged as overlapping. Below `similar_issue_duplicate_from`.
+        embedding_batch_size: How many KnowledgeChunks are sent to the embedding
+            model in one request when they are indexed.
+        retrieval_vector_candidates: How many chunks the vector search returns
+            before fusion (ADR 0014).
+        retrieval_keyword_candidates: How many chunks the full-text search returns
+            before fusion.
+        retrieval_rrf_k: The constant `k` of Reciprocal Rank Fusion. A larger value
+            flattens the gap between the first ranks.
+        retrieval_top_k: How many fused chunks are kept for the RAG context.
+        rag_context_max_tokens: The most chunk text the RAG context holds, in
+            estimated tokens.
+        reranker_is_enabled: Whether the cross-encoder reorders the fused chunks
+            (ADR 0017).
+        reranker_model_dir: The folder with the reranker weights. They are loaded
+            only from here, never downloaded.
+        reranker_candidates: How many fused chunks the reranker scores. At least
+            `retrieval_top_k`.
+        answer_max_attempts: How often the LLM is asked before a malformed answer
+            fails.
+        embedding_duplicate_from_similarity: Cosine similarity, from 0 to 1, of two
+            versions' embeddings from which they count as near duplicates (ADR 0010).
+        embedding_overlap_from_similarity: Lower cosine similarity, from 0 to 1, from
+            which they count as overlapping. Below `embedding_duplicate_from_similarity`.
     """
 
     # extra="forbid" makes a stale or misspelled variable in .env fail at startup.
@@ -119,6 +142,18 @@ class Settings(BaseSettings):
     overlap_min_chunk_share: float = Field(default=0.20, gt=0, le=1)
     similar_issue_duplicate_from: float = Field(default=0.40, gt=0, le=1)
     similar_issue_overlap_from: float = Field(default=0.25, gt=0, le=1)
+    embedding_batch_size: PositiveInt = 16
+    retrieval_vector_candidates: PositiveInt = 30
+    retrieval_keyword_candidates: PositiveInt = 30
+    retrieval_rrf_k: PositiveInt = 60
+    retrieval_top_k: PositiveInt = 8
+    rag_context_max_tokens: PositiveInt = 4000
+    reranker_is_enabled: bool = False
+    reranker_model_dir: Path = Path("models/bge-reranker-v2-m3")
+    reranker_candidates: PositiveInt = 20
+    answer_max_attempts: PositiveInt = 2
+    embedding_duplicate_from_similarity: float = Field(default=0.95, gt=0, le=1)
+    embedding_overlap_from_similarity: float = Field(default=0.85, gt=0, le=1)
 
     @field_validator("database_url", "rabbitmq_url", "rabbitmq_management_url")
     @classmethod
@@ -144,6 +179,19 @@ class Settings(BaseSettings):
             raise ValueError(message)
         if self.similar_issue_overlap_from >= self.similar_issue_duplicate_from:
             message = "similar_issue_overlap_from must be below similar_issue_duplicate_from"
+            raise ValueError(message)
+        return self
+
+    @model_validator(mode="after")
+    def _check_retrieval_limits(self) -> Self:
+        if self.reranker_candidates < self.retrieval_top_k:
+            message = "reranker_candidates must be at least retrieval_top_k"
+            raise ValueError(message)
+        if self.embedding_overlap_from_similarity >= self.embedding_duplicate_from_similarity:
+            message = (
+                "embedding_overlap_from_similarity must be below "
+                "embedding_duplicate_from_similarity"
+            )
             raise ValueError(message)
         return self
 

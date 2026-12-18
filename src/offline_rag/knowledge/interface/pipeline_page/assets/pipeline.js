@@ -735,7 +735,7 @@ for (const name of ["blocks", "chunks"]) {
   });
 }
 
-const VIEWS = ["pipeline", "knowledge", "hierarchy", "issues"];
+const VIEWS = ["pipeline", "knowledge", "hierarchy", "issues", "ask"];
 
 function showView(name) {
   const view = VIEWS.includes(name) ? name : "pipeline";

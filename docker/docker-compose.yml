@@ -9,7 +9,15 @@ name: petro-ops
 
 services:
   postgres:
-    image: postgres:17.11-alpine
+    # postgres:17.11-alpine with pgvector compiled in (docker/postgres/Dockerfile, ADR 0014).
+    # Rebuild after changing the Dockerfile:
+    #   docker compose -f docker/docker-compose.yml build postgres
+    build:
+      context: ./postgres
+      # The build fetches Alpine packages and the pgvector source. On this host the
+      # default build network has no outside access, while the host network has.
+      network: host
+    image: petro-ops/postgres:17.11-pgvector0.8.7
     environment:
       # Placeholders that match the defaults in .env.example.
       POSTGRES_USER: petro_ops

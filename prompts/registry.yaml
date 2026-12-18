@@ -7,11 +7,13 @@
 # - params: overrides of the model's default_params in models/manifest.yaml.
 # Other §8.3 task categories are added in the phase that needs them.
 tasks:
+  # v2 is active by the user's approval in the phase 8 plan; its eval runs in wave 4 of phase 8.
+  # schema.json stays as v1's schema so v1 can be reproduced by pointing back at it.
   - task: question_answering
-    active_version: 1
+    active_version: 2
     model_role: llm
     output_format: json
-    output_schema: prompts/question_answering/schema.json
+    output_schema: prompts/question_answering/schema_v2.json
     cites_sources: required
     judge_rubric: default
     params: {}
