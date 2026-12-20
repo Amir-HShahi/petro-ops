@@ -1,6 +1,12 @@
 import pytest
 from tests.fakes.knowledge import InMemoryEventPublisher
-from tests.fakes.rag import FakeChunkSource, FakeClock, FakeEmbedder, InMemoryVectorIndex
+from tests.fakes.rag import (
+    FakeChunkSource,
+    FakeClock,
+    FakeDuplicateReporter,
+    FakeEmbedder,
+    InMemoryVectorIndex,
+)
 
 from offline_rag.rag.application.commands import IndexKnowledgeChunks
 from offline_rag.rag.application.index_knowledge_chunks import IndexKnowledgeChunksHandler
@@ -210,3 +216,88 @@ def test_handler_is_rejected_when_the_batch_size_is_below_one(
             event_publisher=publisher,
             batch_size=batch_size,
         )
+
+
+@pytest.fixture
+def reporter() -> FakeDuplicateReporter:
+    return FakeDuplicateReporter()
+
+
+def reporting_handler(
+    source: FakeChunkSource,
+    embedder: FakeEmbedder,
+    index: InMemoryVectorIndex,
+    clock: FakeClock,
+    publisher: InMemoryEventPublisher,
+    reporter: FakeDuplicateReporter,
+) -> IndexKnowledgeChunksHandler:
+    return IndexKnowledgeChunksHandler(
+        chunk_source=source,
+        embedder=embedder,
+        vector_index=index,
+        clock=clock,
+        event_publisher=publisher,
+        batch_size=2,
+        duplicate_reporter=reporter,
+    )
+
+
+def test_index_reports_the_version_for_duplicates_when_it_succeeds(
+    source: FakeChunkSource,
+    embedder: FakeEmbedder,
+    index: InMemoryVectorIndex,
+    clock: FakeClock,
+    publisher: InMemoryEventPublisher,
+    reporter: FakeDuplicateReporter,
+) -> None:
+    handler = reporting_handler(source, embedder, index, clock, publisher, reporter)
+
+    handler.index(COMMAND)
+
+    assert reporter.reported == [(ITEM, VERSION)]
+
+
+def test_index_reports_nothing_when_the_version_has_no_chunks(
+    embedder: FakeEmbedder,
+    index: InMemoryVectorIndex,
+    clock: FakeClock,
+    publisher: InMemoryEventPublisher,
+    reporter: FakeDuplicateReporter,
+) -> None:
+    handler = reporting_handler(FakeChunkSource([]), embedder, index, clock, publisher, reporter)
+
+    handler.index(COMMAND)
+
+    assert reporter.reported == []
+
+
+def test_index_reports_nothing_when_the_embedder_is_down(
+    source: FakeChunkSource,
+    embedder: FakeEmbedder,
+    index: InMemoryVectorIndex,
+    clock: FakeClock,
+    publisher: InMemoryEventPublisher,
+    reporter: FakeDuplicateReporter,
+) -> None:
+    handler = reporting_handler(source, embedder, index, clock, publisher, reporter)
+    embedder.fail_with(EmbeddingUnavailableError("embeddinggemma:300m"))
+
+    with pytest.raises(EmbeddingUnavailableError):
+        handler.index(COMMAND)
+    assert reporter.reported == []
+
+
+def test_index_keeps_the_stored_chunks_when_the_duplicate_report_fails(
+    source: FakeChunkSource,
+    embedder: FakeEmbedder,
+    index: InMemoryVectorIndex,
+    clock: FakeClock,
+    publisher: InMemoryEventPublisher,
+    reporter: FakeDuplicateReporter,
+) -> None:
+    handler = reporting_handler(source, embedder, index, clock, publisher, reporter)
+    reporter.fail_with(VectorIndexUnavailableError("report_duplicates"))
+
+    with pytest.raises(VectorIndexUnavailableError):
+        handler.index(COMMAND)
+    assert index.indexed_chunk_count(ITEM, VERSION) == 5

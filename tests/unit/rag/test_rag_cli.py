@@ -1,7 +1,17 @@
 import json
+import signal
 
 import pytest
-from tests.fakes.knowledge import InMemoryEventPublisher
+from tests.fakes.knowledge import (
+    FakeIngestionQueueMonitor,
+    FakeNodeDirectory,
+    InMemoryEventPublisher,
+    InMemoryExtractedContentRepository,
+    InMemoryKnowledgeChunkRepository,
+    InMemoryKnowledgeIngestionRepository,
+    InMemoryKnowledgeItemRepository,
+    InMemoryOutbox,
+)
 from tests.fakes.rag import (
     FakeAnswerGenerator,
     FakeChunkSource,
@@ -11,12 +21,16 @@ from tests.fakes.rag import (
     InMemoryVectorIndex,
 )
 
+from offline_rag.knowledge.application.knowledge_ingestion_queries import (
+    KnowledgeIngestionQueries,
+)
 from offline_rag.rag.application.index_knowledge_chunks import IndexKnowledgeChunksHandler
 from offline_rag.rag.application.request_grounded_answer import RequestGroundedAnswerHandler
 from offline_rag.rag.domain.chunk_to_index import ChunkToIndex
 from offline_rag.rag.domain.grounded_answer import Citation, GroundedAnswer
 from offline_rag.rag.infrastructure.errors import EmbeddingUnavailableError
 from offline_rag.rag.interface.cli import RagCliHandlers, main
+from offline_rag.rag.interface.indexing_worker import IndexingStep, IndexingWorker, RunStep
 from offline_rag.settings import Settings
 from offline_rag.shared_kernel.confidentiality_level import ConfidentialityLevel
 from offline_rag.shared_kernel.node_identifier import NodeIdentifier
@@ -38,8 +52,40 @@ def chunk(item: str, version: str = "v1") -> ChunkToIndex:
     )
 
 
+class StoppingConsumer:
+    """Stops the worker as soon as it starts consuming, as SIGTERM would."""
+
+    def __init__(self) -> None:
+        self.worker: IndexingWorker | None = None
+        self.runs = 0
+
+    def run(self, run_step: RunStep) -> None:
+        self.runs += 1
+        assert self.worker is not None
+        self.worker.stop()
+
+    def stop(self) -> None:
+        pass
+
+
+def in_memory_ingestion_queries() -> KnowledgeIngestionQueries:
+    items = InMemoryKnowledgeItemRepository()
+    ingestions = InMemoryKnowledgeIngestionRepository(items)
+    return KnowledgeIngestionQueries(
+        ingestion_repository=ingestions,
+        repository=items,
+        extracted_content_repository=InMemoryExtractedContentRepository(),
+        chunk_repository=InMemoryKnowledgeChunkRepository(items),
+        duplicate_flag_repository=ingestions.flag_repository,
+        outbox=InMemoryOutbox(ingestions),
+        node_directory=FakeNodeDirectory([]),
+        queue_monitor=FakeIngestionQueueMonitor([]),
+    )
+
+
 class Cli:
     def __init__(self) -> None:
+        self.consumer = StoppingConsumer()
         self.embedder = FakeEmbedder()
         self.index = InMemoryVectorIndex()
         self.source = FakeChunkSource(
@@ -63,6 +109,14 @@ class Cli:
                 ),
             )
         )
+        index_chunks = IndexKnowledgeChunksHandler(
+            chunk_source=self.source,
+            embedder=self.embedder,
+            vector_index=self.index,
+            event_publisher=InMemoryEventPublisher(),
+            clock=FakeClock(),
+            batch_size=16,
+        )
         return RagCliHandlers(
             request_answer=RequestGroundedAnswerHandler(
                 node_hierarchy=FakeNodeHierarchy({PLATFORM: ConfidentialityLevel.INTERNAL}),
@@ -76,17 +130,24 @@ class Cli:
                 reranker_candidates=20,
                 context_max_tokens=1000,
             ),
-            index_chunks=IndexKnowledgeChunksHandler(
-                chunk_source=self.source,
-                embedder=self.embedder,
-                vector_index=self.index,
-                event_publisher=InMemoryEventPublisher(),
-                clock=FakeClock(),
-                batch_size=16,
-            ),
+            index_chunks=index_chunks,
             chunk_source=self.source,
+            indexing_worker=lambda: self._worker(index_chunks),
             close=self._close,
         )
+
+    def _worker(self, index_chunks: IndexKnowledgeChunksHandler) -> IndexingWorker:
+        worker = IndexingWorker(
+            consumer=self.consumer,
+            indexing_step=IndexingStep(
+                ingestion_queries=in_memory_ingestion_queries(),
+                index_handler=index_chunks,
+                max_attempts=3,
+            ),
+            retry_delay_s=1,
+        )
+        self.consumer.worker = worker
+        return worker
 
     def _close(self) -> None:
         self.is_closed = True
@@ -188,3 +249,21 @@ def test_unexpected_failure_hides_its_cause(cli: Cli, capsys: pytest.CaptureFixt
     err = capsys.readouterr().err.splitlines()[-1]
     assert json.loads(err)["type"] == "UNEXPECTED_ERROR"
     assert "secret" not in err
+
+
+def test_worker_run_consumes_until_stopped_then_closes(
+    cli: Cli, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    # The worker installs signal handlers; keep the test process's own.
+    monkeypatch.setattr(signal, "signal", lambda *_: None)
+
+    assert run(cli, "worker", "run") == 0
+
+    assert cli.consumer.runs == 1
+    assert last_line(capsys.readouterr().out) == {"is_stopped": True}
+    assert cli.is_closed
+
+
+def test_worker_needs_a_subcommand(cli: Cli):
+    with pytest.raises(SystemExit):
+        run(cli, "worker")

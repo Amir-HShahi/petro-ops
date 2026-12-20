@@ -76,9 +76,9 @@ def test_rabbitmq_management_url_is_rejected_when_host_is_not_loopback():
 
 
 def test_chunk_and_overlap_defaults_are_accepted_when_nothing_is_set():
-    settings = Settings()
+    settings = Settings(_env_file=None)
 
-    assert (settings.chunk_target_tokens, settings.chunk_max_tokens) == (400, 512)
+    assert (settings.chunk_target_tokens, settings.chunk_max_tokens) == (220, 280)
     assert settings.overlap_ambiguous_from_similarity < settings.overlap_chunk_similarity
 
 
@@ -137,7 +137,7 @@ def test_similar_issue_overlap_is_rejected_when_it_reaches_the_duplicate_thresho
 
 
 def test_rag_defaults_are_accepted_when_nothing_is_set():
-    settings = Settings()
+    settings = Settings(_env_file=None)
 
     assert settings.reranker_is_enabled is False
     assert settings.retrieval_top_k <= settings.reranker_candidates
@@ -147,6 +147,10 @@ def test_rag_defaults_are_accepted_when_nothing_is_set():
         < settings.embedding_duplicate_from_similarity
         <= 1
     )
+    assert (
+        settings.embedding_overlap_from_similarity,
+        settings.embedding_duplicate_from_similarity,
+    ) == (0.97, 0.99)
 
 
 def test_reranker_candidates_is_rejected_when_below_the_top_k():

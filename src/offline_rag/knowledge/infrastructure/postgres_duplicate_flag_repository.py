@@ -1,4 +1,4 @@
-"""DuplicateFlags in the local Postgres database (ADR 0010)."""
+"""DuplicateFlags of the lexical check in the local Postgres database (ADR 0010)."""
 
 from collections.abc import Sequence
 
@@ -11,8 +11,9 @@ from offline_rag.knowledge.infrastructure.postgres_database import PostgresDatab
 
 _INSERT_FLAG = """
 INSERT INTO knowledge_duplicate_flag
-    (item_id, version_tag, existing_item_id, existing_version_tag, kind, score, is_ambiguous)
-VALUES (%s, %s, %s, %s, %s, %s, %s)
+    (item_id, version_tag, existing_item_id, existing_version_tag, kind, score, is_ambiguous,
+     source)
+VALUES (%s, %s, %s, %s, %s, %s, %s, 'lexical')
 """
 
 
@@ -32,7 +33,8 @@ class PostgresDuplicateFlagRepository:
         """
         with self._database.transaction("replace_duplicate_flags") as connection:
             connection.execute(
-                "DELETE FROM knowledge_duplicate_flag WHERE item_id = %s AND version_tag = %s",
+                "DELETE FROM knowledge_duplicate_flag"
+                " WHERE item_id = %s AND version_tag = %s AND source = 'lexical'",
                 (item_id, version_tag.value),
             )
             insert_duplicate_flags(connection, flags)
@@ -45,11 +47,12 @@ class PostgresDuplicateFlagRepository:
         """
         with self._database.transaction("list_duplicate_flags") as connection:
             rows = connection.execute(
-                "SELECT * FROM knowledge_duplicate_flag WHERE item_id = %s AND version_tag = %s"
+                "SELECT * FROM knowledge_duplicate_flag"
+                " WHERE item_id = %s AND version_tag = %s AND source = 'lexical'"
                 " ORDER BY existing_item_id",
                 (item_id, version_tag.value),
             ).fetchall()
-        return [_flag_from_row(row) for row in rows]
+        return [flag_from_row(row) for row in rows]
 
 
 def insert_duplicate_flags(
@@ -74,7 +77,7 @@ def insert_duplicate_flags(
         )
 
 
-def _flag_from_row(row: DictRow) -> DuplicateFlag:
+def flag_from_row(row: DictRow) -> DuplicateFlag:
     return DuplicateFlag(
         item_id=row["item_id"],
         version_tag=VersionTag(row["version_tag"]),

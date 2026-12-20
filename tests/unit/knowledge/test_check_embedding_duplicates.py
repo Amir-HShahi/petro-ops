@@ -1,18 +1,20 @@
-from collections.abc import Sequence
-
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from tests.fakes.knowledge import FakeClock, InMemoryEventPublisher
+from tests.fakes.knowledge import (
+    FakeClock,
+    InMemoryEmbeddingDuplicateFlagRepository,
+    InMemoryEventPublisher,
+)
 
 from offline_rag.knowledge.application.check_embedding_duplicates import (
     CheckEmbeddingDuplicatesHandler,
-    EmbeddingDuplicateFlagRepository,
 )
 from offline_rag.knowledge.application.commands import (
     CheckEmbeddingDuplicates,
     EmbeddingSimilarity,
 )
+from offline_rag.knowledge.application.ports import EmbeddingDuplicateFlagRepository
 from offline_rag.knowledge.domain.duplicate_detection import DuplicateFlag, DuplicateKind
 from offline_rag.knowledge.domain.events import DuplicateDetected
 from offline_rag.knowledge.domain.version_tag import VersionTag
@@ -21,19 +23,6 @@ from offline_rag.shared_kernel.node_identifier import NodeIdentifier
 TEAM = NodeIdentifier("sp12_inspection_team")
 OTHER_TEAM = NodeIdentifier("sp13_inspection_team")
 V1, V2 = VersionTag("v1"), VersionTag("v2")
-
-
-class InMemoryEmbeddingDuplicateFlagRepository:
-    def __init__(self) -> None:
-        self.flags: dict[tuple[str, VersionTag], list[DuplicateFlag]] = {}
-
-    def replace_embedding_flags(
-        self, item_id: str, version_tag: VersionTag, flags: Sequence[DuplicateFlag]
-    ) -> None:
-        self.flags[(item_id, version_tag)] = list(flags)
-
-    def list_embedding_flags(self, item_id: str, version_tag: VersionTag) -> list[DuplicateFlag]:
-        return list(self.flags.get((item_id, version_tag), []))
 
 
 @pytest.fixture

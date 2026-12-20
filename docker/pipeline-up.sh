@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start the whole ingestion pipeline with one command (docs/running-ingestion.md):
 # Postgres and RabbitMQ in Docker, then the tables, the outbox relay, the text
-# workers, the vision worker, the chunking worker and the API as local processes. Ctrl+C stops the
+# workers, the vision worker, the chunking worker, the RAG indexing worker and the API as
+# local processes. Ctrl+C stops the
 # processes; the containers keep running unless --down is given. The API also serves the
 # Hierarchy and Issues pages, which need no worker of their own.
 set -euo pipefail
@@ -46,9 +47,10 @@ cd "$repo_root"
 compose=(docker compose -f docker/docker-compose.yml)
 
 # The outbox relay must run once only (ADR 0005), so an earlier start must be stopped first.
-if pgrep -f "knowledge (relay|worker|api) run" >/dev/null; then
+running_pattern="(knowledge (relay|worker|api)|rag worker) run"
+if pgrep -f "$running_pattern" >/dev/null; then
   echo "Pipeline processes are already running:" >&2
-  pgrep -af "knowledge (relay|worker|api) run" >&2
+  pgrep -af "$running_pattern" >&2
   echo "Stop them first (Ctrl+C in their terminals)." >&2
   exit 1
 fi
@@ -93,28 +95,30 @@ trap 'stop_all; exit 130' INT TERM
 trap stop_all EXIT
 
 start() {
-  local name=$1
-  shift
+  local name=$1 program=$2
+  shift 2
   # Called straight from .venv, so a stop signal reaches the process itself.
-  .venv/bin/knowledge "$@" >"$log_dir/$name.log" 2>&1 &
+  ".venv/bin/$program" "$@" >"$log_dir/$name.log" 2>&1 &
   pids+=("$!")
   names+=("$name")
   echo "  $name (pid $!) → $log_dir/$name.log"
 }
 
 echo "Starting the processes…"
-start relay relay run
+start relay knowledge relay run
 for ((number = 1; number <= text_workers; number++)); do
-  start "text-worker-$number" worker run --lane text
+  start "text-worker-$number" knowledge worker run --lane text
 done
 if $start_vision; then
   if ! curl -sf --max-time 2 "$ollama_url/api/tags" >/dev/null; then
     echo "  Ollama does not answer at $ollama_url; scanned pages wait until it runs."
   fi
-  start vision-worker worker run --lane vision
+  start vision-worker knowledge worker run --lane vision
 fi
-start chunking-worker worker run --lane chunking
-start api api run
+start chunking-worker knowledge worker run --lane chunking
+# Embeds each chunked version, so the Ask page can find it.
+start indexing-worker rag worker run
+start api knowledge api run
 
 page_url="http://$api_host:$api_port/pipeline"
 for _ in $(seq 1 60); do

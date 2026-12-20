@@ -36,6 +36,9 @@ from offline_rag.issue.infrastructure.postgres_database import (
 )
 from offline_rag.issue.infrastructure.postgres_issue_repository import PostgresIssueRepository
 from offline_rag.issue.interface.api import IssueRouteHandlers, create_issue_router
+from offline_rag.knowledge.application.check_embedding_duplicates import (
+    CheckEmbeddingDuplicatesHandler,
+)
 from offline_rag.knowledge.application.chunk_knowledge_content import (
     ChunkingSizes,
     ChunkKnowledgeContentHandler,
@@ -87,6 +90,9 @@ from offline_rag.knowledge.infrastructure.postgres_database import PostgresDatab
 from offline_rag.knowledge.infrastructure.postgres_duplicate_flag_repository import (
     PostgresDuplicateFlagRepository,
 )
+from offline_rag.knowledge.infrastructure.postgres_embedding_duplicate_flag_repository import (
+    PostgresEmbeddingDuplicateFlagRepository,
+)
 from offline_rag.knowledge.infrastructure.postgres_extracted_content_repository import (
     PostgresExtractedContentRepository,
 )
@@ -128,6 +134,22 @@ from offline_rag.organization.infrastructure.postgres_node_repository import (
     PostgresNodeRepository,
 )
 from offline_rag.organization.interface.api import create_organization_router
+from offline_rag.rag.application.index_knowledge_chunks import IndexKnowledgeChunksHandler
+from offline_rag.rag.application.ports import AnswerGenerator, Embedder, Reranker
+from offline_rag.rag.application.request_grounded_answer import RequestGroundedAnswerHandler
+from offline_rag.rag.infrastructure.cross_encoder_reranker import CrossEncoderReranker
+from offline_rag.rag.infrastructure.knowledge_chunk_source import KnowledgeChunkSource
+from offline_rag.rag.infrastructure.knowledge_duplicate_reporter import PgVectorDuplicateReporter
+from offline_rag.rag.infrastructure.model_registry import load_model
+from offline_rag.rag.infrastructure.ollama_answer_generator import OllamaAnswerGenerator
+from offline_rag.rag.infrastructure.ollama_embedder import OllamaEmbedder
+from offline_rag.rag.infrastructure.organization_node_hierarchy import OrganizationNodeHierarchy
+from offline_rag.rag.infrastructure.postgres_database import PostgresDatabase as RagDatabase
+from offline_rag.rag.infrastructure.postgres_vector_index import PgVectorIndex
+from offline_rag.rag.interface.api import RagRouteHandlers, create_rag_router
+from offline_rag.rag.interface.cli import RagCliHandlers
+from offline_rag.rag.interface.cli import main as rag_cli_main
+from offline_rag.rag.interface.indexing_worker import IndexingStep, IndexingWorker
 from offline_rag.settings import Settings
 
 SOURCE_FILES_DIR_NAME = "source_files"
@@ -203,6 +225,25 @@ class IssueWiring:
         self.database.close()
         if self.owns_knowledge:
             self.knowledge.close()
+
+
+@dataclass(frozen=True, kw_only=True)
+class RagWiring:
+    """The RAG Core use cases, the index they share and its connection pool.
+
+    It reads chunks through Knowledge Management and Nodes through Organizational
+    Hierarchy. Their wiring is passed in and closed by whoever built it.
+    """
+
+    index_chunks_handler: IndexKnowledgeChunksHandler
+    request_answer_handler: RequestGroundedAnswerHandler
+    chunk_source: KnowledgeChunkSource
+    vector_index: PgVectorIndex
+    database: RagDatabase
+
+    def close(self) -> None:
+        """Close the database pool."""
+        self.database.close()
 
 
 def configure_logging(settings: Settings) -> None:
@@ -548,3 +589,153 @@ def build_ingestion_consumer(settings: Settings, lane: IngestionLane) -> RabbitM
         prefetch_count=settings.worker_prefetch_count,
         retry_delay_s=settings.worker_retry_delay_s,
     )
+
+
+def build_rag(
+    settings: Settings,
+    *,
+    knowledge: KnowledgeWiring,
+    organization: OrganizationWiring,
+    embedder: Embedder | None = None,
+    answer_generator: AnswerGenerator | None = None,
+) -> RagWiring:
+    """Return the RAG Core on pgvector and local Ollama models (ADR 0014).
+
+    Args:
+        settings: The settings to build from.
+        knowledge: Knowledge Management wiring, read for chunks and told about duplicates.
+        organization: Organizational Hierarchy wiring, read for the Node hierarchy.
+        embedder: Replaces the Ollama embedder, such as a fake in the smoke test.
+        answer_generator: Replaces the Ollama answer generator, such as a fake in the
+            smoke test.
+    """
+    database = RagDatabase(
+        settings.database_url,
+        pool_size=settings.database_pool_size,
+        connect_timeout_s=settings.database_connect_timeout_s,
+    )
+    embedding_model = load_model(role="embedding", model_manifest_path=settings.model_manifest_path)
+    vector_index = PgVectorIndex(database, embedding_model=embedding_model.name)
+    if embedder is None:
+        embedder = OllamaEmbedder(
+            base_url=settings.ollama_url,
+            timeout_s=settings.model_timeout_s,
+            model_manifest_path=settings.model_manifest_path,
+        )
+    if answer_generator is None:
+        answer_generator = OllamaAnswerGenerator(
+            base_url=settings.ollama_url,
+            timeout_s=settings.model_timeout_s,
+            prompts_dir=settings.prompts_dir,
+            model_manifest_path=settings.model_manifest_path,
+            max_attempts=settings.answer_max_attempts,
+        )
+    reranker: Reranker | None = None
+    if settings.reranker_is_enabled:
+        reranker = CrossEncoderReranker(model_dir=settings.reranker_model_dir)
+
+    # The embedding duplicate check is Knowledge Management's use case; RAG only
+    # measures similarity in its index and hands the pairs over (F10, ADR 0010).
+    check_embedding_duplicates = CheckEmbeddingDuplicatesHandler(
+        flag_repository=PostgresEmbeddingDuplicateFlagRepository(knowledge.database),
+        clock=SystemClock(),
+        event_publisher=InProcessEventPublisher(),
+        duplicate_from_similarity=settings.embedding_duplicate_from_similarity,
+        overlap_from_similarity=settings.embedding_overlap_from_similarity,
+        min_chunk_share=settings.overlap_min_chunk_share,
+    )
+    chunk_source = KnowledgeChunkSource(knowledge.queries)
+    return RagWiring(
+        index_chunks_handler=IndexKnowledgeChunksHandler(
+            chunk_source=chunk_source,
+            embedder=embedder,
+            vector_index=vector_index,
+            clock=SystemClock(),
+            event_publisher=InProcessEventPublisher(),
+            batch_size=settings.embedding_batch_size,
+            duplicate_reporter=PgVectorDuplicateReporter(
+                database,
+                check_embedding_duplicates,
+                overlap_from_similarity=settings.embedding_overlap_from_similarity,
+            ),
+        ),
+        request_answer_handler=RequestGroundedAnswerHandler(
+            node_hierarchy=OrganizationNodeHierarchy(organization.hierarchy_queries),
+            embedder=embedder,
+            vector_index=vector_index,
+            answer_generator=answer_generator,
+            reranker=reranker,
+            vector_candidates=settings.retrieval_vector_candidates,
+            keyword_candidates=settings.retrieval_keyword_candidates,
+            rrf_k=settings.retrieval_rrf_k,
+            top_k=settings.retrieval_top_k,
+            reranker_candidates=settings.reranker_candidates,
+            context_max_tokens=settings.rag_context_max_tokens,
+        ),
+        chunk_source=chunk_source,
+        vector_index=vector_index,
+        database=database,
+    )
+
+
+def build_rag_router(rag: RagWiring) -> APIRouter:
+    """Return the RAG Core routes to mount on the API.
+
+    The routes are built here because Knowledge Management may not import the
+    interface of another context.
+    """
+    return create_rag_router(
+        RagRouteHandlers(request_answer=rag.request_answer_handler, index_status=rag.vector_index)
+    )
+
+
+def build_indexing_step(
+    settings: Settings, *, knowledge: KnowledgeWiring, rag: RagWiring
+) -> IndexingStep:
+    """Return the step that indexes the version named by an indexing-lane message."""
+    return IndexingStep(
+        ingestion_queries=knowledge.queries,
+        index_handler=rag.index_chunks_handler,
+        max_attempts=settings.worker_max_attempts,
+    )
+
+
+def build_indexing_worker(
+    settings: Settings, *, knowledge: KnowledgeWiring, rag: RagWiring
+) -> IndexingWorker:
+    """Return the worker that consumes the indexing lane (ADR 0005, ADR 0014)."""
+    return IndexingWorker(
+        consumer=build_ingestion_consumer(settings, IngestionLane.INDEXING),
+        indexing_step=build_indexing_step(settings, knowledge=knowledge, rag=rag),
+        retry_delay_s=settings.worker_retry_delay_s,
+    )
+
+
+def build_rag_cli_handlers(settings: Settings) -> RagCliHandlers:
+    """Return what the `rag` commands call, closing every connection when done."""
+    configure_logging(settings)
+    knowledge = build_knowledge(settings)
+    try:
+        rag = build_rag(settings, knowledge=knowledge, organization=knowledge.organization)
+    except BaseException:
+        knowledge.close()
+        raise
+
+    def close() -> None:
+        try:
+            rag.close()
+        finally:
+            knowledge.close()
+
+    return RagCliHandlers(
+        request_answer=rag.request_answer_handler,
+        index_chunks=rag.index_chunks_handler,
+        chunk_source=rag.chunk_source,
+        indexing_worker=lambda: build_indexing_worker(settings, knowledge=knowledge, rag=rag),
+        close=close,
+    )
+
+
+def run_rag_cli() -> None:
+    """Run the `rag` console script."""
+    sys.exit(rag_cli_main(build_handlers=build_rag_cli_handlers))

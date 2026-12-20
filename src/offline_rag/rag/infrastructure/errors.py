@@ -108,3 +108,36 @@ class NodeRegistryUnavailableError(InfrastructureError):
             "The registered Nodes could not be read. Check that Postgres is running "
             "and DATABASE_URL points to it.",
         )
+
+
+class ModelUrlNotLocalError(InfrastructureError):
+    """The model server address is not on this machine, which the offline rule forbids."""
+
+    code = "RAG_MODEL_URL_NOT_LOCAL"
+
+    def __init__(self, host: str) -> None:
+        """Create the error for the rejected host."""
+        super().__init__(
+            f"The model server '{host}' is not on this machine. Set OLLAMA_URL to a "
+            "loopback address such as http://127.0.0.1:11434.",
+            details={"host": host},
+        )
+
+
+class ModelRegistryUnavailableError(InfrastructureError):
+    """The prompt registry or the model manifest is missing or incomplete."""
+
+    code = "RAG_MODEL_REGISTRY_UNAVAILABLE"
+
+    def __init__(self, task: str) -> None:
+        """Create the error.
+
+        Args:
+            task: The task whose prompt or model could not be loaded, or the model
+                role when only the manifest was read.
+        """
+        super().__init__(
+            f"The prompt or model for '{task}' could not be loaded. "
+            "Check prompts/registry.yaml and models/manifest.yaml.",
+            details={"task": task},
+        )

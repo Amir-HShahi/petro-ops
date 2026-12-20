@@ -6,6 +6,7 @@ from offline_rag.rag.application.commands import IndexKnowledgeChunks
 from offline_rag.rag.application.ports import (
     ChunkSource,
     Clock,
+    DuplicateReporter,
     Embedder,
     EventPublisher,
     VectorIndex,
@@ -33,6 +34,7 @@ class IndexKnowledgeChunksHandler:
         clock: Clock,
         event_publisher: EventPublisher,
         batch_size: int,
+        duplicate_reporter: DuplicateReporter | None = None,
     ) -> None:
         """Create the handler.
 
@@ -43,6 +45,8 @@ class IndexKnowledgeChunksHandler:
             clock: Gives the time of the event.
             event_publisher: Receives `KnowledgeChunksIndexed`.
             batch_size: Chunks per embedding request, as `EMBEDDING_BATCH_SIZE`.
+            duplicate_reporter: Told about each indexed version, so Knowledge
+                Management can flag near duplicates (F10). None skips the check.
 
         Raises:
             ValueError: `batch_size` is below 1.
@@ -56,12 +60,17 @@ class IndexKnowledgeChunksHandler:
         self._clock = clock
         self._event_publisher = event_publisher
         self._batch_size = batch_size
+        self._duplicate_reporter = duplicate_reporter
 
     def index(self, command: IndexKnowledgeChunks) -> int:
         """Index the version's chunks and return how many were stored.
 
-        A version without chunks leaves the index untouched, returns 0 and
-        publishes no event.
+        A version without chunks leaves the index untouched, returns 0,
+        publishes no event and reports no duplicates.
+
+        Raises:
+            VectorIndexUnavailableError: The duplicate check could not read the index.
+                The version is already indexed, so running again is safe.
         """
         chunks = self._chunk_source.chunks_of(command.knowledge_item_id, command.version_tag)
         if not chunks:
@@ -100,4 +109,7 @@ class IndexKnowledgeChunksHandler:
             chunks=len(chunks),
             batches=-(-len(chunks) // self._batch_size),
         )
+        # The check reads the stored embeddings, so it runs only after the upsert.
+        if self._duplicate_reporter is not None:
+            self._duplicate_reporter.report(command.knowledge_item_id, command.version_tag)
         return len(chunks)

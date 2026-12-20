@@ -6,9 +6,6 @@ finds text that was reworded. Its flags are stored apart from the lexical ones,
 so each check replaces only its own (ADR 0010, ADR 0014).
 """
 
-from collections.abc import Sequence
-from typing import Protocol
-
 import structlog
 
 from offline_rag.knowledge.application.commands import (
@@ -16,7 +13,11 @@ from offline_rag.knowledge.application.commands import (
     EmbeddingSimilarity,
 )
 from offline_rag.knowledge.application.duplicate_checks import duplicate_detected_events
-from offline_rag.knowledge.application.ports import Clock, EventPublisher
+from offline_rag.knowledge.application.ports import (
+    Clock,
+    EmbeddingDuplicateFlagRepository,
+    EventPublisher,
+)
 from offline_rag.knowledge.domain.duplicate_detection import (
     DuplicateComparison,
     DuplicateDetector,
@@ -28,21 +29,6 @@ from offline_rag.shared_kernel.metadata_record import MetadataRecord
 from offline_rag.shared_kernel.node_identifier import NodeIdentifier
 
 _log = structlog.get_logger()
-
-
-# TODO(phase 8 wave 4): move to ports.py; another task owned that file in wave 3.
-class EmbeddingDuplicateFlagRepository(Protocol):
-    """Stores the DuplicateFlags found from embeddings, apart from the lexical ones."""
-
-    def replace_embedding_flags(
-        self, item_id: str, version_tag: VersionTag, flags: Sequence[DuplicateFlag]
-    ) -> None:
-        """Store the embedding flags of a version, replacing only its earlier embedding flags."""
-        ...
-
-    def list_embedding_flags(self, item_id: str, version_tag: VersionTag) -> list[DuplicateFlag]:
-        """Return the embedding flags of a version, ordered by the item each one names."""
-        ...
 
 
 class CheckEmbeddingDuplicatesHandler:

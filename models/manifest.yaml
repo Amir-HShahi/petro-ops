@@ -74,12 +74,12 @@ models:
   # Cross-encoder that reorders retrieved chunks (ADR 0017). Ollama has no rerank
   # API, so this is the one recorded exception to "runtime: Ollama" in ADR 0001:
   # it runs through `transformers` with `local_files_only=True` from RERANKER_MODEL_DIR.
-  # `digest` is the commit hash of the downloaded folder, `unknown` until it exists.
+  # `digest` is the commit hash of the downloaded folder.
   - role: reranker
     name: BAAI/bge-reranker-v2-m3
     tag: main
     runtime: transformers
     source: uv run hf download BAAI/bge-reranker-v2-m3 --local-dir models/bge-reranker-v2-m3
-    digest: unknown
+    digest: 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
     context_tokens: 8192
     status: chosen

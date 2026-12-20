@@ -40,6 +40,13 @@ def test_worker_is_refused_when_the_lane_is_unknown(started: list[tuple[str, obj
     assert started == []
 
 
+def test_worker_is_refused_when_the_lane_is_indexing(started: list[tuple[str, object]]):
+    with pytest.raises(SystemExit):
+        cli.main(["worker", "run", "--lane", "indexing"], settings=Settings())
+
+    assert started == []
+
+
 @pytest.mark.parametrize("command", ["show-content", "show-chunks", "reingest"])
 def test_version_option_is_read_as_the_version_tag_when_given(command: str):
     arguments = cli.build_parser().parse_args([command, "ki-1", "--version", "v2"])
