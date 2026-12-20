@@ -42,8 +42,9 @@ class OllamaAnswerGenerator:
             max_attempts: How many answers to ask for before giving up on bad JSON.
 
         Raises:
-            ValueError: `base_url` is not loopback, the prompt or model is not
-                registered, or `max_attempts` is below 1.
+            ModelUrlNotLocalError: `base_url` is not loopback.
+            ModelRegistryUnavailableError: The prompt or model is not registered.
+            ValueError: `max_attempts` is below 1, a wiring mistake.
         """
         if max_attempts < 1:
             msg = "max_attempts must be at least 1."

@@ -9,7 +9,12 @@ from offline_rag.rag.domain.context_assembly import AssembledContext, ContextPas
 from offline_rag.rag.domain.grounded_answer import Citation
 from offline_rag.rag.domain.retrieval_query import RetrievalQuery
 from offline_rag.rag.domain.retrieved_chunk import RetrievedChunk, SimilarityScore
-from offline_rag.rag.infrastructure.errors import AnswerMalformedError, LlmUnavailableError
+from offline_rag.rag.infrastructure.errors import (
+    AnswerMalformedError,
+    LlmUnavailableError,
+    ModelRegistryUnavailableError,
+    ModelUrlNotLocalError,
+)
 from offline_rag.rag.infrastructure.ollama_answer_generator import OllamaAnswerGenerator
 from offline_rag.rag.infrastructure.ollama_client import OllamaClient
 from offline_rag.shared_kernel.node_identifier import NodeIdentifier
@@ -182,7 +187,22 @@ def test_generator_rejects_a_remote_url_or_zero_attempts_when_created() -> None:
         "prompts_dir": ROOT / "prompts",
         "model_manifest_path": ROOT / "models" / "manifest.yaml",
     }
-    with pytest.raises(ValueError, match="loopback"):
+    with pytest.raises(ModelUrlNotLocalError):
         OllamaAnswerGenerator(base_url="http://example.com", max_attempts=1, **kwargs)
     with pytest.raises(ValueError, match="max_attempts"):
         OllamaAnswerGenerator(base_url="http://127.0.0.1:1", max_attempts=0, **kwargs)
+
+
+def test_generator_raises_registry_unavailable_when_the_prompt_is_not_registered(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ModelRegistryUnavailableError) as raised:
+        OllamaAnswerGenerator(
+            base_url="http://127.0.0.1:1",
+            timeout_s=5,
+            prompts_dir=tmp_path,
+            model_manifest_path=ROOT / "models" / "manifest.yaml",
+            max_attempts=1,
+        )
+
+    assert raised.value.code == "RAG_MODEL_REGISTRY_UNAVAILABLE"

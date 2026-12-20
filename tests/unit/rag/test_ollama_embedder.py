@@ -5,7 +5,11 @@ import pytest
 
 from offline_rag.rag.domain.chunk_to_index import ChunkToIndex
 from offline_rag.rag.domain.retrieval_query import RetrievalQuery
-from offline_rag.rag.infrastructure.errors import EmbeddingUnavailableError
+from offline_rag.rag.infrastructure.errors import (
+    EmbeddingUnavailableError,
+    ModelRegistryUnavailableError,
+    ModelUrlNotLocalError,
+)
 from offline_rag.rag.infrastructure.ollama_client import OllamaClient
 from offline_rag.rag.infrastructure.ollama_embedder import OllamaEmbedder
 from offline_rag.shared_kernel.confidentiality_level import ConfidentialityLevel
@@ -110,7 +114,18 @@ def test_embed_query_raises_unavailable_when_ollama_fails_or_replies_badly(
 
 
 def test_embedder_rejects_a_remote_url_when_created() -> None:
-    with pytest.raises(ValueError, match="loopback"):
+    with pytest.raises(ModelUrlNotLocalError):
         OllamaEmbedder(
             base_url="http://example.com:11434", timeout_s=5, model_manifest_path=MANIFEST
         )
+
+
+def test_embedder_raises_registry_unavailable_when_the_manifest_is_missing(tmp_path: Path) -> None:
+    with pytest.raises(ModelRegistryUnavailableError) as raised:
+        OllamaEmbedder(
+            base_url="http://127.0.0.1:1",
+            timeout_s=5,
+            model_manifest_path=tmp_path / "missing.yaml",
+        )
+
+    assert raised.value.code == "RAG_MODEL_REGISTRY_UNAVAILABLE"

@@ -7,6 +7,8 @@ from ipaddress import ip_address
 from typing import Any
 from urllib.parse import urlsplit
 
+from offline_rag.rag.infrastructure.errors import ModelUrlNotLocalError
+
 _LOCAL_HOST_NAMES = {"localhost"}
 
 
@@ -32,11 +34,10 @@ class OllamaClient:
             timeout_s: How long one request may take, including model loading.
 
         Raises:
-            ValueError: `base_url` is not a loopback address.
+            ModelUrlNotLocalError: `base_url` is not a loopback address (ADR 0001).
         """
         if not is_loopback_url(base_url):
-            msg = "The Ollama URL must be a loopback address (ADR 0001)."
-            raise ValueError(msg)
+            raise ModelUrlNotLocalError(urlsplit(base_url).hostname or base_url)
         self._base_url = base_url.rstrip("/")
         self._timeout_s = timeout_s
 

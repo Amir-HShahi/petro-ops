@@ -23,6 +23,8 @@ from offline_rag.bootstrap import (
     build_issue_router,
     build_knowledge,
     build_organization_router,
+    build_rag,
+    build_rag_router,
     configure_logging,
 )
 from offline_rag.knowledge.application.commands import (
@@ -310,6 +312,7 @@ def run_api(settings: Settings) -> None:
     knowledge = build_knowledge(settings)
     # Issue Management shares this Knowledge Management wiring and its connections.
     issue = build_issue(settings, knowledge=knowledge)
+    rag = build_rag(settings, knowledge=knowledge, organization=knowledge.organization)
     app = create_app(
         submit_handler=knowledge.submit_handler,
         publish_version_handler=knowledge.publish_version_handler,
@@ -320,6 +323,7 @@ def run_api(settings: Settings) -> None:
         extra_routers=[
             build_organization_router(knowledge.organization),
             build_issue_router(issue),
+            build_rag_router(rag),
         ],
     )
     log.info("api_started", host=settings.api_host, port=settings.api_port)
@@ -329,6 +333,7 @@ def run_api(settings: Settings) -> None:
             app, host=settings.api_host, port=settings.api_port, access_log=False, log_config=None
         )
     finally:
+        rag.close()
         issue.close()
         knowledge.close()
         log.info("api_stopped")

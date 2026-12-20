@@ -20,11 +20,10 @@ from offline_rag.knowledge.application.knowledge_ingestion_queries import (
 from offline_rag.knowledge.application.run_ingestion_step import IngestionStepOutcome
 from offline_rag.rag.application.commands import IndexKnowledgeChunks
 from offline_rag.rag.application.index_knowledge_chunks import IndexKnowledgeChunksHandler
+from offline_rag.rag.interface.errors import UNEXPECTED_CODE
 from offline_rag.shared_kernel.errors import InfrastructureError, ProjectError
 
 log = structlog.get_logger()
-
-UNEXPECTED_CODE = "UNEXPECTED_ERROR"
 
 RunStep = Callable[[RunIngestionStep], IngestionStepOutcome]
 

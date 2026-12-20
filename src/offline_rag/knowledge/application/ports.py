@@ -461,3 +461,17 @@ class DuplicateFlagRepository(Protocol):
     def list_by_version(self, item_id: str, version_tag: VersionTag) -> list[DuplicateFlag]:
         """Return the flags of a version, ordered by the id of the item each one names."""
         ...
+
+
+class EmbeddingDuplicateFlagRepository(Protocol):
+    """Stores the DuplicateFlags found from embeddings, apart from the lexical ones."""
+
+    def replace_embedding_flags(
+        self, item_id: str, version_tag: VersionTag, flags: Sequence[DuplicateFlag]
+    ) -> None:
+        """Store the embedding flags of a version, replacing only its earlier embedding flags."""
+        ...
+
+    def list_embedding_flags(self, item_id: str, version_tag: VersionTag) -> list[DuplicateFlag]:
+        """Return the embedding flags of a version, ordered by the item each one names."""
+        ...

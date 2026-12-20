@@ -31,6 +31,7 @@ Open <http://127.0.0.1:8000/pipeline>, pick a file and a Node, and submit. Press
 | Text worker | `uv run knowledge worker run --lane text` | 1 or more |
 | Vision worker | `uv run knowledge worker run --lane vision` | exactly 1 (one model in memory) |
 | Chunking worker | `uv run knowledge worker run --lane chunking` | 1 or more |
+| Indexing worker | `uv run rag worker run` | 1 or more (needs Ollama) |
 | API | `uv run knowledge api run` | 1, optional |
 
 `submit` stores the file and queues an ingestion. The relay sends it to a text worker, which extracts the text with Docling. If some PDF pages have no text layer, the vision worker reads them with Gemma and `glm-ocr`. Then the chunking worker cuts the content into chunks (ADR 0009) and checks it for duplicates within the same Node (ADR 0010); only then is the ingestion `completed`. Nothing is extracted until the relay and a text worker run.
@@ -93,7 +94,7 @@ uv run organization import-nodes
 docker/pipeline-up.sh
 ```
 
-It starts Postgres and RabbitMQ, applies the vision-queue policy, creates the tables, registers the Nodes of `fixtures/registry/nodes.csv`, then starts the relay, one text worker, the vision worker, the chunking worker and the API. It prints the pipeline page URL with a link to each of its views (Pipeline, Versions & duplicates, Hierarchy and Issues, ADR 0011 and ADR 0013), and each process logs to `data/logs/<name>.log`. Decompose on the Issues view calls Gemma, so it needs Ollama even with `--no-vision`; the script warns when Ollama does not answer. Ctrl+C stops the processes; the containers keep running.
+It starts Postgres and RabbitMQ, applies the vision-queue policy, creates the tables, registers the Nodes of `fixtures/registry/nodes.csv`, then starts the relay, one text worker, the vision worker, the chunking worker, the RAG indexing worker and the API. It prints the pipeline page URL with a link to each of its views (Pipeline, Versions & duplicates, Hierarchy and Issues, ADR 0011 and ADR 0013), and each process logs to `data/logs/<name>.log`. Decompose on the Issues view calls Gemma, so it needs Ollama even with `--no-vision`; the script warns when Ollama does not answer. Ctrl+C stops the processes; the containers keep running.
 
 | Option | Effect |
 |---|---|
@@ -113,6 +114,7 @@ uv run knowledge relay run
 uv run knowledge worker run --lane text
 uv run knowledge worker run --lane vision   # needs Ollama running
 uv run knowledge worker run --lane chunking
+uv run rag worker run                       # embeds chunks for Ask; needs Ollama
 uv run knowledge api run                    # http://127.0.0.1:8000, docs at /docs
 ```
 
@@ -227,6 +229,7 @@ Tests marked `slow` load real models: Docling for PDF files (skipped when `model
 | `KNOWLEDGE_DOC_CONVERTER_UNAVAILABLE` | LibreOffice is missing; install it or set `LIBREOFFICE_PATH`. |
 | Status stays `reading_pages` | The vision worker or Ollama is not running. |
 | Status stays `chunking` | The chunking worker is not running. |
+| Ask says "0 chunks indexed" | The indexing worker is not running, or Ollama is down. Start it, then `uv run rag reindex` for files imported before. |
 | A duplicate you expected has no flag | The two items belong to different Nodes; only items of one Node are compared (ADR 0010). |
 | `failed` with `KNOWLEDGE_MODEL_UNAVAILABLE` | Ollama was down for every retry; start it, then `reingest`. |
 | Messages in `ingestion.dlq` | A step failed `WORKER_MAX_ATTEMPTS` times; its `reason` header says why. |

@@ -27,7 +27,8 @@ class OllamaEmbedder:
             model_manifest_path: The `models/manifest.yaml` file, for the `embedding` role.
 
         Raises:
-            ValueError: `base_url` is not loopback, or the manifest has no embedding model.
+            ModelUrlNotLocalError: `base_url` is not loopback.
+            ModelRegistryUnavailableError: The manifest has no embedding model.
         """
         self._client = OllamaClient(base_url=base_url, timeout_s=timeout_s)
         self._model = load_model(role="embedding", model_manifest_path=model_manifest_path)

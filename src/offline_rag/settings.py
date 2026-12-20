@@ -65,6 +65,8 @@ class Settings(BaseSettings):
             starts, in estimated tokens (ADR 0009).
         chunk_max_tokens: The size no KnowledgeChunk may pass, in estimated tokens.
             At least `chunk_target_tokens` and below the embedding model's context.
+            Kept so a chunk's real embedding tokens stay under a quarter of that
+            context, since numeric tables run up to 1.8 real tokens per estimated one.
         chunk_overlap_share: Share of a chunk, from 0 to 0.5, repeated at the start
             of the next chunk in the same section.
         duplicate_shingle_words: Words per shingle when chunk text is compared for
@@ -102,6 +104,8 @@ class Settings(BaseSettings):
             versions' embeddings from which they count as near duplicates (ADR 0010).
         embedding_overlap_from_similarity: Lower cosine similarity, from 0 to 1, from
             which they count as overlapping. Below `embedding_duplicate_from_similarity`.
+            Both sit above 0.967, the closest that inspection surveys sharing only a
+            template came on the fixtures, so the lexical checks catch the rest.
     """
 
     # extra="forbid" makes a stale or misspelled variable in .env fail at startup.
@@ -133,8 +137,8 @@ class Settings(BaseSettings):
     lvm_max_attempts: PositiveInt = 2
     prompts_dir: Path = Path("prompts")
     model_manifest_path: Path = Path("models/manifest.yaml")
-    chunk_target_tokens: PositiveInt = 400
-    chunk_max_tokens: int = Field(default=512, ge=1, lt=EMBEDDING_CONTEXT_TOKENS)
+    chunk_target_tokens: PositiveInt = 220
+    chunk_max_tokens: int = Field(default=280, ge=1, lt=EMBEDDING_CONTEXT_TOKENS)
     chunk_overlap_share: float = Field(default=0.12, ge=0, le=0.5)
     duplicate_shingle_words: PositiveInt = 12
     overlap_chunk_similarity: float = Field(default=0.40, gt=0, le=1)
@@ -152,8 +156,8 @@ class Settings(BaseSettings):
     reranker_model_dir: Path = Path("models/bge-reranker-v2-m3")
     reranker_candidates: PositiveInt = 20
     answer_max_attempts: PositiveInt = 2
-    embedding_duplicate_from_similarity: float = Field(default=0.95, gt=0, le=1)
-    embedding_overlap_from_similarity: float = Field(default=0.85, gt=0, le=1)
+    embedding_duplicate_from_similarity: float = Field(default=0.99, gt=0, le=1)
+    embedding_overlap_from_similarity: float = Field(default=0.97, gt=0, le=1)
 
     @field_validator("database_url", "rabbitmq_url", "rabbitmq_management_url")
     @classmethod

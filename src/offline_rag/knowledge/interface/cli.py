@@ -112,7 +112,11 @@ def build_parser() -> argparse.ArgumentParser:
     worker_run = worker.add_subparsers(dest="action", required=True).add_parser(
         "run", help="Run the steps of one lane until stopped (ADR 0005)."
     )
-    worker_run.add_argument("--lane", required=True, choices=[lane.value for lane in IngestionLane])
+    worker_run.add_argument(
+        "--lane",
+        required=True,
+        choices=[lane.value for lane in IngestionLane if lane is not IngestionLane.INDEXING],
+    )
 
     relay = commands.add_parser("relay", help="The outbox relay.")
     relay.add_subparsers(dest="action", required=True).add_parser(

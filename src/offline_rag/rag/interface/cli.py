@@ -1,6 +1,6 @@
 """Command line entry point for the RAG Core.
 
-Commands are `rag ask` and `rag reindex`. Results are printed to stdout as JSON;
+Commands are `rag ask`, `rag reindex` and `rag worker run`. Results are printed to stdout as JSON;
 errors go to stderr as Problem Details, and log lines go to stderr as JSON.
 `main` takes a factory for the handlers, so `bootstrap.py` decides the adapters.
 """
@@ -21,6 +21,7 @@ from offline_rag.rag.application.ports import ChunkSource
 from offline_rag.rag.application.request_grounded_answer import RequestGroundedAnswerHandler
 from offline_rag.rag.domain.errors import FilterInvalidError
 from offline_rag.rag.interface.errors import problem_for_unexpected_error, problem_from_error
+from offline_rag.rag.interface.indexing_worker import IndexingWorker, run_indexing_worker
 from offline_rag.rag.interface.response_bodies import grounded_answer_body, grounded_answer_command
 from offline_rag.settings import Settings
 from offline_rag.shared_kernel.errors import ProjectError
@@ -38,6 +39,7 @@ class RagCliHandlers:
     request_answer: RequestGroundedAnswerHandler
     index_chunks: IndexKnowledgeChunksHandler
     chunk_source: ChunkSource
+    indexing_worker: Callable[[], IndexingWorker]
     close: Callable[[], None]
 
 
@@ -68,6 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
         "reindex", help="Index the active version of every KnowledgeItem again."
     )
     reindex.add_argument("--item", help="Index only this KnowledgeItem.")
+
+    worker = commands.add_parser("worker", help="Run the indexing worker.")
+    worker_commands = worker.add_subparsers(dest="worker_command", required=True)
+    worker_commands.add_parser(
+        "run", help="Index each chunked KnowledgeItem version until SIGTERM or SIGINT."
+    )
     return parser
 
 
@@ -82,7 +90,7 @@ def main(
     settings = settings or Settings()
     request_id = uuid.uuid4().hex[:8]
     structlog.contextvars.bind_contextvars(request_id=request_id)
-    commands: dict[str, Command] = {"ask": _ask, "reindex": _reindex}
+    commands: dict[str, Command] = {"ask": _ask, "reindex": _reindex, "worker": _run_worker}
 
     handlers: RagCliHandlers | None = None
     try:
@@ -136,6 +144,11 @@ def _reindex(arguments: argparse.Namespace, handlers: RagCliHandlers) -> dict[st
         "indexed_chunk_count": sum(entry["chunk_count"] for entry in indexed),
         "indexed": indexed,
     }
+
+
+def _run_worker(arguments: argparse.Namespace, handlers: RagCliHandlers) -> dict[str, Any]:
+    run_indexing_worker(handlers.indexing_worker())
+    return {"is_stopped": True}
 
 
 def _metadata(pairs: Sequence[str]) -> dict[str, str]:

@@ -34,21 +34,49 @@ def postgres_url() -> Iterator[str]:
     """Yield a URL to an empty, migrated schema of its own, dropped after the test.
 
     Each test gets a fresh schema, so the tables in DATABASE_URL are never touched.
+    Skips when Postgres is not reachable or has no pgvector to install.
     """
     base_url = Settings().database_url
     schema = f"test_{uuid.uuid4().hex[:12]}"
     try:
         with psycopg.connect(base_url, connect_timeout=2, autocommit=True) as connection:
+            has_vector = connection.execute(
+                "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'"
+            ).fetchone()
+            if has_vector is None:
+                pytest.skip("Postgres at DATABASE_URL has no pgvector extension (ADR 0014).")
             connection.execute(f'CREATE SCHEMA "{schema}"')
+            # `public` stays on the path below, so the `vector` type is found when the
+            # extension lives there. An empty version table of the test schema hides
+            # the one in `public`; otherwise Alembic would see `public` at head and
+            # create nothing, and the tests would write into the real tables.
+            connection.execute(
+                f'CREATE TABLE "{schema}".alembic_version (version_num varchar(32) NOT NULL,'
+                " CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+            )
     except psycopg.OperationalError as error:
         pytest.skip(f"Postgres at DATABASE_URL is not reachable: {error}")
 
     separator = "&" if "?" in base_url else "?"
-    url = f"{base_url}{separator}options={quote(f'-csearch_path={schema}')}"
-    migrate(url)
-    yield url
-    with psycopg.connect(base_url, autocommit=True) as connection:
-        connection.execute(f'DROP SCHEMA "{schema}" CASCADE')
+    url = f"{base_url}{separator}options={quote(f'-csearch_path={schema},public')}"
+    try:
+        migrate(url)
+        _require_tables_in(url, schema)
+        yield url
+    finally:
+        with psycopg.connect(base_url, autocommit=True) as connection:
+            connection.execute(f'DROP SCHEMA "{schema}" CASCADE')
+
+
+def _require_tables_in(url: str, schema: str) -> None:
+    with psycopg.connect(url) as connection:
+        for table in ("knowledge_item", "knowledge_duplicate_flag"):
+            row = connection.execute(
+                "SELECT relnamespace::regnamespace::text FROM pg_class WHERE oid = to_regclass(%s)",
+                (table,),
+            ).fetchone()
+            if row is None or row[0] != schema:
+                pytest.fail(f"{table} was not created in the test schema {schema}.")
 
 
 @pytest.fixture

@@ -62,10 +62,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drop the table, then the extension, which nothing else uses."""
-    op.execute(
-        """
-        DROP TABLE rag_chunk_index;
-        DROP EXTENSION IF EXISTS vector;
-        """
-    )
+    """Drop the table and keep the `vector` extension."""
+    # The extension lives in `public`, where other objects may depend on it, so
+    # dropping it would fail on a shared database. Upgrade creates it only if missing.
+    op.execute("DROP TABLE rag_chunk_index;")

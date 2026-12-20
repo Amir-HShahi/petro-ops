@@ -60,6 +60,21 @@ class InMemoryDuplicateFlagRepository:
         return list(self.flags.get((item_id, version_tag), []))
 
 
+class InMemoryEmbeddingDuplicateFlagRepository:
+    """Keeps the embedding flags apart from the lexical ones, by item id and version tag."""
+
+    def __init__(self) -> None:
+        self.flags: dict[tuple[str, VersionTag], list[DuplicateFlag]] = {}
+
+    def replace_embedding_flags(
+        self, item_id: str, version_tag: VersionTag, flags: Sequence[DuplicateFlag]
+    ) -> None:
+        self.flags[(item_id, version_tag)] = sorted(flags, key=lambda f: f.existing_item_id)
+
+    def list_embedding_flags(self, item_id: str, version_tag: VersionTag) -> list[DuplicateFlag]:
+        return list(self.flags.get((item_id, version_tag), []))
+
+
 class InMemoryKnowledgeIngestionRepository:
     """Keeps copies of ingestions by id, every outbox message in order, and publish times.
 
