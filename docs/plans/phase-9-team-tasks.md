@@ -1,102 +1,115 @@
-# تسک‌های فاز ۹
+# Phase 9 tasks
 
-## امیر
+## Order
 
-### A1. بستن فاز ۸
-- [ ] A1.1 کامل کردن wiring و سبز شدن `tests/smoke/test_rag_flow.py`.
-- [ ] A1.2 اجرای ارزیابی روی `qa.jsonl` (Recall@5، faithfulness، سوال بی‌پاسخ)، یک بار با reranker و یک بار بدون آن.
-- [ ] A1.3 تعیین `RERANKER_IS_ENABLED` و تنظیم `EMBEDDING_*_SIMILARITY` و `CHUNK_MAX_TOKENS`.
-- [ ] A1.4 پر کردن «Eval results» در ADR 0014 تا 0017 و نوشتن ADR 0018 و 0019.
-- [ ] A1.5 کامیت، review (`ddd-reviewer` و `/code-review high`) و رفع یافته‌ها.
-- [ ] A1.6 push کردن `feat/rag-core` و باز کردن PR.
+1. Amir: A1 (today).
+2. In parallel:
+   - Ali: L0 → L1 → L2 → L3 → L4 → L5
+   - Amirhosein: H0 → H1 → H2 → H3 → H4 → H5
+   - Amir: A2
+3. Amir: A3, after Ali's and Amirhosein's PRs are merged.
+4. Amir: A4.
 
-### A2. تصمیم‌ها
-- [ ] A2.1 تعیین محل کد IKE (پیشنهاد: context جدید `ike`) و محدود کردن لینک‌ها به داخل یک Node.
-- [ ] A2.2 نوشتن ADR 0020.
-- [ ] A2.3 به‌روزرسانی OQ 1، OQ 5 و AOQ 4 در `domain-model.md` و `application-services.md`.
+## Ali
 
-### A3. wiring فاز ۹
-- [ ] A3.1 اضافه کردن `build_executor` و `build_ike` به `bootstrap.py`.
-- [ ] A3.2 mount کردن routerها و ثبت دستورهای CLI.
-- [ ] A3.3 اضافه کردن متغیرهای جدید به `settings.py`، `.env.example` و `test_settings.py`.
-- [ ] A3.4 نوشتن تست smoke برای این مسیر: ثبت Executor، پیشنهاد مجری، لینک دانش، ساخت خلاصه.
+### L0. Decisions (first, Amirhosein's H1 waits on it)
+- [ ] L0.1 Agree with the team where the IKE code lives (proposed: new `ike` context) and limit links to one Node.
+- [ ] L0.2 Write ADR 0020.
+- [ ] L0.3 Update OQ 1, OQ 5 and AOQ 4 in `domain-model.md` and `application-services.md`.
 
-### A4. تولید خلاصه روابط
-- [ ] A4.1 use case `SummarizeIKEGraph` (ورودی `node_id`، خروجی خلاصه با ارجاع).
-- [ ] A4.2 پرامپت `prompts/ike_summary/v1.md` و ثبت در `registry.yaml`.
-- [ ] A4.3 port `IKESummaryGenerator` با adapter Ollama و fake.
-- [ ] A4.4 حذف لینک‌هایی که سطح محرمانگی‌شان از Node بالاتر است.
-- [ ] A4.5 تست واحد، تست integration و ADR 0023.
+### L1. Create the `executor` context
+- [ ] L1.1 Run the `new-bounded-context` skill for `executor`.
+- [ ] L1.2 Hand the `ExecutorReader` Protocol, the `ExecutorView` DTO and its fake to Amirhosein (day one).
 
-### A5. ارزیابی
-- [ ] A5.1 تست regression روی `executor_matching.jsonl` (هدف: Top-3 حداقل ۸۰٪ و ارجاع ۱۰۰٪).
-- [ ] A5.2 ثبت اعداد در `evaluation-baseline.md`.
-- [ ] A5.3 review نهایی هر سه شاخه.
+### L2. Domain model
+- [ ] L2.1 Aggregate `Executor` with id, owner Node, `ExecutorKind`, organizational role and availability.
+- [ ] L2.2 Entity `ExpertiseArea` with technical tags and required evidence (`ExpertiseEvidence`).
+- [ ] L2.3 Entity `ProjectParticipation`.
+- [ ] L2.4 Domain errors and the `ExecutorRegistered` event.
+- [ ] L2.5 Unit tests for the invariants.
 
-## علی
+### L3. Executor management use cases
+- [ ] L3.1 `RegisterExecutor`: check that the Node and the evidence exist.
+- [ ] L3.2 `AddExpertise` and `AddProjectParticipation`.
+- [ ] L3.3 Queries `get_executor` and `list_executors_by_node`.
+- [ ] L3.4 Postgres `ExecutorRepository` and migration `0012`.
+- [ ] L3.5 Integration test for the repository.
 
-### L1. ساختن context `executor`
-- [ ] L1.1 اجرای اسکیل `new-bounded-context` برای `executor`.
-- [ ] L1.2 تحویل Protocol `ExecutorReader`، DTO `ExecutorView` و fake آن به امیرحسین (روز اول).
+### L4. Executor matching
+- [ ] L4.1 Domain service `ExecutorMatcher`: score from tag overlap, embedding similarity and history with similar Issues.
+- [ ] L4.2 Use case `ProposeExecutors`: Top-K candidates with an explanation that cites evidence, no assignment. Event: `ExecutorCandidatesProposed`.
+- [ ] L4.3 Ports `IssueReader` and `Embedder`.
+- [ ] L4.4 Unit tests for the matcher: no candidates, tied scores, confidentiality.
 
-### L2. مدل دامنه
-- [ ] L2.1 aggregate `Executor` با id، owner Node، `ExecutorKind`، نقش سازمانی و availability.
-- [ ] L2.2 entity `ExpertiseArea` با برچسب‌های فنی و شاهد اجباری (`ExpertiseEvidence`).
-- [ ] L2.3 entity `ProjectParticipation`.
-- [ ] L2.4 خطاهای دامنه و رویداد `ExecutorRegistered`.
-- [ ] L2.5 تست واحد برای invariantها.
-
-### L3. use caseهای مدیریت مجری
-- [ ] L3.1 `RegisterExecutor`، با بررسی وجود Node و وجود شاهدها.
-- [ ] L3.2 `AddExpertise` و `AddProjectParticipation`.
-- [ ] L3.3 queryهای `get_executor` و `list_executors_by_node`.
-- [ ] L3.4 `ExecutorRepository` روی Postgres و migration `0012`.
-- [ ] L3.5 تست integration برای repository.
-
-### L4. تطبیق مجری
-- [ ] L4.1 سرویس دامنه `ExecutorMatcher`: امتیاز از هم‌پوشانی برچسب، شباهت embedding و سابقه Issueهای مشابه.
-- [ ] L4.2 use case `ProposeExecutors`: خروجی Top-K نامزد با توضیح و ارجاع به شاهد، بدون assign. رویداد آن `ExecutorCandidatesProposed` است.
-- [ ] L4.3 portهای `IssueReader` و `Embedder`.
-- [ ] L4.4 تست واحد matcher برای حالت‌های بدون نامزد، امتیاز برابر و محرمانگی.
-
-### L5. رابط‌ها
-- [ ] L5.1 API: `POST /executors`، `GET /executors/{id}`، `GET /nodes/{id}/executors`، `POST /issues/{id}/executor-candidates`.
+### L5. Interfaces
+- [ ] L5.1 API: `POST /executors`, `GET /executors/{id}`, `GET /nodes/{id}/executors`, `POST /issues/{id}/executor-candidates`.
 - [ ] L5.2 CLI: `offline-rag executor register|show|list|propose`.
-- [ ] L5.3 fixture مجریان نمونه.
-- [ ] L5.4 تب Executors در صفحه pipeline (اختیاری).
-- [ ] L5.5 ADR 0021 و بخش `EXECUTOR_*` در `errors.md`.
+- [ ] L5.3 Sample Executor fixtures.
+- [ ] L5.4 Executors tab on the pipeline page (optional).
+- [ ] L5.5 ADR 0021 and the `EXECUTOR_*` section in `errors.md`.
 
-## امیرحسین
+## Amir
 
-### H1. ساختن context `ike`
-- [ ] H1.1 اجرای اسکیل `new-bounded-context` برای `ike`.
-- [ ] H1.2 کار با fake `ExecutorReader` تا merge شدن کد علی.
+### A1. Hand over the rest of phase 8 (today)
+- [ ] A1.1 Create `feat/rag-eval` from `master`, commit the uncommitted wave 4 work as is, and push it for Amirhosein.
 
-### H2. مدل دامنه روابط
-- [ ] H2.1 value object `RelationType` با ۱۲ نوع رابطه spec §13.1.
-- [ ] H2.2 entity `IKELink`: دو سر لینک، نوع رابطه، امتیاز یا شاهد و زمان.
-- [ ] H2.3 aggregate `IKEGraph` (یکی برای هر Node) با این invariantها:
-  - هر نوع رابطه فقط سرهای مجاز خودش را دارد.
-  - لینک تکراری ساخته نمی‌شود.
-  - رابطه‌های blocked-by و decomposes دور ندارند.
-  - supports و limits از هم جدا می‌مانند.
-  - دو سر لینک مال یک Node هستند.
-- [ ] H2.4 رویدادهای `KnowledgeLinkedToIssue` و `ExecutorAssigned`.
-- [ ] H2.5 تست واحد برای invariantها.
+### A2. Relationship summary (use a fake `IKEGraphReader` until H5.2 is merged)
+- [ ] A2.1 Use case `SummarizeIKEGraph` (input `node_id`, output a summary with citations).
+- [ ] A2.2 Prompt `prompts/ike_summary/v1.md`, registered in `registry.yaml`.
+- [ ] A2.3 Port `IKESummaryGenerator` with an Ollama adapter and a fake.
+- [ ] A2.4 Leave out links above the Node's confidentiality level.
+- [ ] A2.5 Unit tests, integration test and ADR 0023.
 
-### H3. مقایسه مسئله و دانش
-- [ ] H3.1 use case `LinkKnowledgeToIssue`.
-- [ ] H3.2 use case `SuggestKnowledgeForIssue`: مقایسه Issue با ایندکس RAG. اگر نامزدی بالای آستانه نبود، پیشنهاد `ISSUE_LACKS_KNOWLEDGE`.
-- [ ] H3.3 portهای `IssueReader`، `KnowledgeReader` و `KnowledgeRetriever`.
+### A3. Phase 9 wiring (after Ali's and Amirhosein's PRs are merged)
+- [ ] A3.1 Add `build_executor` and `build_ike` to `bootstrap.py`.
+- [ ] A3.2 Mount the routers and register the CLI commands.
+- [ ] A3.3 Add new variables to `settings.py`, `.env.example` and `test_settings.py`.
+- [ ] A3.4 Smoke test: register Executor, propose Executors, link knowledge, build summary.
 
-### H4. تخصیص مجری
-- [ ] H4.1 use case `AssignExecutor`، با بررسی اینکه Executor مال همان Node باشد.
-- [ ] H4.2 واکنش به `IssueDecomposed` برای پیشنهاد لینک دانش (اختیاری).
+### A4. Eval
+- [ ] A4.1 Regression test on `executor_matching.jsonl` (target: Top-3 ≥ 80%, citations 100%).
+- [ ] A4.2 Record the numbers in `evaluation-baseline.md`.
+- [ ] A4.3 Final review of all three branches.
 
-### H5. ذخیره‌سازی و رابط‌ها
-- [ ] H5.1 `IKEGraphRepository` روی Postgres و migration `0013`.
-- [ ] H5.2 query `IKEGraphReader`: لینک‌های Issue، Issueهای بدون دانش و مجریان یک موضوع.
-- [ ] H5.3 API: `POST /issues/{id}/knowledge-links`، `GET /issues/{id}/knowledge-suggestions`، `POST /issues/{id}/executors`، `GET /nodes/{id}/ike-graph`.
+## Amirhosein
+
+### H0. Finish phase 8 on `feat/rag-eval`
+- [ ] H0.1 Make the wave 4 work pass the gate: embedding duplicate flags, wiring, and the smoke, regression and e2e tests.
+- [ ] H0.2 Run the eval on `qa.jsonl` (Recall@5, faithfulness, unanswerable accuracy), with the reranker off and on.
+- [ ] H0.3 Set `RERANKER_IS_ENABLED` and tune `EMBEDDING_*_SIMILARITY` and `CHUNK_MAX_TOKENS`.
+- [ ] H0.4 Fill in "Eval results" in ADRs 0014 to 0017, and write ADRs 0018 (embedding duplicate thresholds) and 0019 (real token counts).
+- [ ] H0.5 Update `running-ingestion.md`, `evaluation-baseline.md`, `domain-model.md` and `application-services.md`.
+- [ ] H0.6 Review (`ddd-reviewer`, `/code-review high`), fix findings and open the PR.
+
+### H1. Create the `ike` context (after Ali's L0)
+- [ ] H1.1 Run the `new-bounded-context` skill for `ike`.
+- [ ] H1.2 Use the fake `ExecutorReader` until Ali's code is merged.
+
+### H2. Relationship domain model
+- [ ] H2.1 Value object `RelationType` with the 12 relation types of spec §13.1.
+- [ ] H2.2 Entity `IKELink`: two ends, relation type, score or evidence, and time.
+- [ ] H2.3 Aggregate `IKEGraph` (one per Node) with these invariants:
+  - Each relation type allows only its own end kinds.
+  - No duplicate links.
+  - No cycles in blocked-by and decomposes-into.
+  - Supports and limits stay apart.
+  - Both ends belong to the same Node.
+- [ ] H2.4 Events `KnowledgeLinkedToIssue` and `ExecutorAssigned`.
+- [ ] H2.5 Unit tests for the invariants.
+
+### H3. Issue–knowledge comparison
+- [ ] H3.1 Use case `LinkKnowledgeToIssue`.
+- [ ] H3.2 Use case `SuggestKnowledgeForIssue`: compare the Issue with the RAG index. If no candidate is above the threshold, suggest `ISSUE_LACKS_KNOWLEDGE`.
+- [ ] H3.3 Ports `IssueReader`, `KnowledgeReader` and `KnowledgeRetriever`.
+
+### H4. Executor assignment
+- [ ] H4.1 Use case `AssignExecutor`: check that the Executor belongs to the same Node.
+- [ ] H4.2 React to `IssueDecomposed` to suggest knowledge links (optional).
+
+### H5. Storage and interfaces
+- [ ] H5.1 Postgres `IKEGraphRepository` and migration `0013`.
+- [ ] H5.2 Query `IKEGraphReader`: an Issue's links, Issues without knowledge, Executors of a topic.
+- [ ] H5.3 API: `POST /issues/{id}/knowledge-links`, `GET /issues/{id}/knowledge-suggestions`, `POST /issues/{id}/executors`, `GET /nodes/{id}/ike-graph`.
 - [ ] H5.4 CLI: `offline-rag ike link|suggest|assign|show`.
-- [ ] H5.5 جدول روابط در صفحه pipeline (اختیاری).
-- [ ] H5.6 تست integration، ADR 0022 و بخش `IKE_*` در `errors.md`.
+- [ ] H5.5 Relationship table on the pipeline page (optional).
+- [ ] H5.6 Integration test, ADR 0022 and the `IKE_*` section in `errors.md`.
