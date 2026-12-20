@@ -1,7 +1,9 @@
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import structlog
 from tests.fakes.knowledge import FakeClock, InMemoryEventPublisher
 
 from offline_rag.organization.application.errors import (
@@ -32,6 +34,14 @@ from offline_rag.shared_kernel.node_identifier import NodeIdentifier
 pytestmark = pytest.mark.integration
 
 FIXTURE_REGISTRY = Path(__file__).parents[3] / "fixtures" / "registry" / "nodes.csv"
+
+
+@pytest.fixture(autouse=True)
+def _reset_logging() -> Iterator[None]:
+    # `cli.main` binds structlog to this test's captured stderr, which pytest closes
+    # afterwards; later tests that log would write to the closed stream.
+    yield
+    structlog.reset_defaults()
 
 
 def _handler(database: PostgresDatabase) -> RegisterNodeHandler:

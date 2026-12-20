@@ -19,6 +19,7 @@ from offline_rag.knowledge.application.chunk_knowledge_content import (
 )
 from offline_rag.knowledge.application.commands import ChunkKnowledgeContent
 from offline_rag.knowledge.application.errors import KnowledgeIngestionNotFoundError
+from offline_rag.knowledge.application.ports import IngestionLane, OutboxMessage
 from offline_rag.knowledge.domain.document_format import DocumentFormat
 from offline_rag.knowledge.domain.duplicate_detection import (
     DuplicateDetector,
@@ -211,6 +212,48 @@ def test_chunks_are_stored_and_run_completes_with_counts_when_version_is_chunked
         2,
     )
     assert ingestions.get_by_id(f"ing-{report_id}").status == IngestionStatus.COMPLETED
+
+
+def test_indexing_message_is_written_with_the_completed_run_when_version_is_chunked(
+    handler: ChunkKnowledgeContentHandler,
+    ingestions: InMemoryKnowledgeIngestionRepository,
+    report_id: str,
+):
+    _chunked(handler, ingestions, report_id)
+
+    assert ingestions.messages == [
+        OutboxMessage(
+            outbox_id=f"ing-{report_id}.indexing",
+            ingestion_id=f"ing-{report_id}",
+            lane=IngestionLane.INDEXING,
+            created_at=NOW,
+        )
+    ]
+
+
+def test_no_indexing_message_is_written_when_the_run_fails(
+    handler: ChunkKnowledgeContentHandler,
+    ingestions: InMemoryKnowledgeIngestionRepository,
+    contents: InMemoryExtractedContentRepository,
+    report_id: str,
+):
+    contents.contents.clear()
+
+    _chunked(handler, ingestions, report_id)
+
+    assert ingestions.messages == []
+
+
+def test_no_second_indexing_message_is_written_when_a_completed_run_is_seen_again(
+    handler: ChunkKnowledgeContentHandler,
+    ingestions: InMemoryKnowledgeIngestionRepository,
+    report_id: str,
+):
+    _chunked(handler, ingestions, report_id)
+
+    handler.chunk(ChunkKnowledgeContent(ingestion_id=f"ing-{report_id}"))
+
+    assert len(ingestions.messages) == 1
 
 
 def test_chunks_carry_the_version_metadata_when_version_is_chunked(

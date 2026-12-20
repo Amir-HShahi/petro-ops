@@ -134,3 +134,52 @@ def test_similar_issue_threshold_is_rejected_when_out_of_range(field: str, value
 def test_similar_issue_overlap_is_rejected_when_it_reaches_the_duplicate_threshold():
     with pytest.raises(ValidationError, match="similar_issue_overlap_from"):
         Settings(similar_issue_duplicate_from=0.4, similar_issue_overlap_from=0.4)
+
+
+def test_rag_defaults_are_accepted_when_nothing_is_set():
+    settings = Settings()
+
+    assert settings.reranker_is_enabled is False
+    assert settings.retrieval_top_k <= settings.reranker_candidates
+    assert (
+        0
+        < settings.embedding_overlap_from_similarity
+        < settings.embedding_duplicate_from_similarity
+        <= 1
+    )
+
+
+def test_reranker_candidates_is_rejected_when_below_the_top_k():
+    with pytest.raises(ValidationError, match="reranker_candidates"):
+        Settings(retrieval_top_k=10, reranker_candidates=5)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "embedding_batch_size",
+        "retrieval_vector_candidates",
+        "retrieval_keyword_candidates",
+        "retrieval_rrf_k",
+        "retrieval_top_k",
+        "rag_context_max_tokens",
+        "answer_max_attempts",
+    ],
+)
+def test_rag_count_is_rejected_when_zero(field: str):
+    with pytest.raises(ValidationError):
+        Settings(**{field: 0})
+
+
+@pytest.mark.parametrize(
+    "field", ["embedding_duplicate_from_similarity", "embedding_overlap_from_similarity"]
+)
+@pytest.mark.parametrize("value", [0, 1.01])
+def test_embedding_similarity_is_rejected_when_out_of_range(field: str, value: float):
+    with pytest.raises(ValidationError):
+        Settings(**{field: value})
+
+
+def test_embedding_overlap_is_rejected_when_it_reaches_the_duplicate_threshold():
+    with pytest.raises(ValidationError, match="embedding_overlap_from_similarity"):
+        Settings(embedding_duplicate_from_similarity=0.9, embedding_overlap_from_similarity=0.9)

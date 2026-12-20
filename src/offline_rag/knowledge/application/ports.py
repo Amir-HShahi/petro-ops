@@ -39,6 +39,8 @@ class IngestionLane(StrEnum):
     TEXT = "text"
     VISION = "vision"
     CHUNKING = "chunking"
+    INDEXING = "indexing"
+    """Read by the RAG Core indexing worker, not by the ingestion workers (ADR 0014)."""
 
 
 @dataclass(frozen=True, kw_only=True)
